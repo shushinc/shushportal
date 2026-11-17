@@ -3,3 +3,10 @@ client-view-page:
     theme:
       css/client-view.css: {}
       css/client-form.css: {}
+
+client-rate-sheets-filter:
+  js:
+    js/client-rate-sheets-filter.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
