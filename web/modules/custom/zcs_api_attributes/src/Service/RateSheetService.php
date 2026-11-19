@@ -811,9 +811,9 @@ class RateSheetService {
 
   /**
    * Gets all client rate sheets with their details.
-   *
-   * @return array
-   *   Array of client rate sheet data.
+   * 
+   * @param bool $active_only
+   *   Whether to return only active relationships.
    */
   public function getClientRateSheets(): array {
     $query = $this->database->select('client_rate_sheet', 'crs')

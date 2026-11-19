@@ -1,9 +1,5 @@
 .client-rate-sheet-batch-controls {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
   margin-bottom: 1rem;
-  padding: 1rem;
   background: #f9fafb;
   border: 1px solid #e5e7eb;
   border-radius: 4px;
@@ -33,6 +29,7 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  padding: 1rem;
 }
 
 .client-rate-sheet-selected-count {
@@ -194,4 +191,24 @@
   .client-rate-sheet-search-form input[type="search"] {
     width: 100%;
   }
+}
+
+/* Hidden actions must override the flex layout and generic button styles. */
+.client-rate-sheet-batch-actions[hidden],
+.client-rate-sheet-batch-actions button[hidden] {
+  display: none !important;
+}
+
+.client-rate-sheet-search-form select {
+  min-height: 42px;
+  padding: 0.425rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+}
+
+.client-rate-sheet-search-form select:focus-visible {
+  outline: 2px solid #118df0;
+  outline-offset: 2px;
 }

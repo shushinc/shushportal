@@ -15,7 +15,7 @@
     margin-bottom: 10px;
     border-radius: 8px;
     padding: 10px;
-    background: #f5f8fc;
+    background: #f8f8f8;
     border: 1px solid transparent;
 }
 
@@ -50,4 +50,95 @@
     border-radius: 10px;
     padding: 10px 15px;
     margin: 20px auto;
+}
+
+/* Keep the Invite Client attribute and rate-sheet selectors compact. */
+.zcs-client-management-create-client-partner [data-drupal-selector="edit-api-agreement-covers"] .fieldset-wrapper,
+.zcs-client-management-create-client-partner [data-drupal-selector="edit-api-agreement-covers"] .fieldset__wrapper,
+.zcs-client-management-create-client-partner #edit-api-agreement-covers .fieldset-wrapper,
+.zcs-client-management-create-client-partner #edit-api-agreement-covers .fieldset__wrapper {
+    max-height: 500px;
+    overflow: auto;
+}
+
+.zcs-client-management-create-client-partner .client-rate-sheets-fieldset .client-rate-sheets-filter {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 12px;
+}
+
+.zcs-client-management-create-client-partner .client-rate-sheets-list {
+    max-height: 500px;
+    overflow: auto;
+}
+
+.zcs-client-management-create-client-partner .client-rate-sheets-list .form-item[hidden] {
+    display: none !important;
+}
+
+.zcs-client-management-create-client-partner .client-rate-sheets-no-matches {
+    margin: 12px 0;
+    color: #70717c;
+}
+
+/* Rate sheet selector on the Edit Client form. */
+.zcs-client-management-user-edit-form .client-rate-sheets-filter {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 12px;
+}
+
+.zcs-client-management-user-edit-form .client-rate-sheets-list {
+    max-height: 500px;
+    overflow: auto;
+}
+
+.zcs-client-management-user-edit-form .client-rate-sheets-list .form-item[hidden] {
+    display: none !important;
+}
+
+/* Edit Client: cap the APIs Agreement Covers fieldset content. */
+.zcs-client-management-user-edit-form [data-drupal-selector="edit-api-agreement-covers"] .fieldset-wrapper,
+.zcs-client-management-user-edit-form [data-drupal-selector="edit-api-agreement-covers"] .fieldset__wrapper,
+.zcs-client-management-user-edit-form #edit-api-agreement-covers .fieldset-wrapper,
+.zcs-client-management-user-edit-form #edit-api-agreement-covers .fieldset__wrapper {
+    max-height: 500px;
+    overflow: auto;
+}
+
+/* Limit the rate-sheet choices, keeping the search input visible. */
+.zcs-client-management-user-edit-form .client-rate-sheets-fieldset .client-rate-sheets-list {
+    max-height: 500px;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* Rate sheet selector on the Edit Client Member form. */
+#edit-client-member-form .client-rate-sheets-fieldset .client-rate-sheets-filter,
+form[id^="edit-client-member-form"] .client-rate-sheets-fieldset .client-rate-sheets-filter {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 12px;
+}
+
+#edit-client-member-form .client-rate-sheets-list,
+form[id^="edit-client-member-form"] .client-rate-sheets-list {
+    max-height: 500px;
+    overflow: auto;
+}
+
+#edit-client-member-form .client-rate-sheets-list .form-type-checkbox,
+form[id^="edit-client-member-form"] .client-rate-sheets-list .form-type-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    background: #f5f8fc;
+}
+
+#edit-client-member-form .client-rate-sheets-list .form-item[hidden],
+form[id^="edit-client-member-form"] .client-rate-sheets-list .form-item[hidden] {
+    display: none !important;
 }

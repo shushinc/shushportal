@@ -6,14 +6,20 @@
   </div>
 
   <form method="get" class="client-rate-sheet-filter-wrapper client-rate-sheet-search-form">
-    <label for="rate-sheet-name-filter">Filter by Rate Sheet Name:</label>
     <input
       type="search"
+      aria-label="Filter by Rate Sheet Name"
       id="rate-sheet-name-filter"
       name="rate_sheet_name"
       value="{{ content.rate_sheet_name_filter }}"
       placeholder="Search rate sheets..."
     />
+    <label for="client-rate-sheet-status-filter">Status</label>
+    <select id="client-rate-sheet-status-filter" name="status" data-client-rate-sheet-status-filter>
+      {% for status, label in {'pending': 'Pending', 'approved': 'Approved', 'rejected': 'Rejected', 'disabled': 'Disabled', 'all': 'All statuses'} %}
+        <option value="{{ status }}" {% if content.status_filter == status %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
     <button type="submit" class="button button--primary">Search</button>
     <a href="{{ content.list_url }}" class="button">Clear</a>
   </form>
@@ -21,8 +27,7 @@
   <form method="post" data-client-rate-sheet-batch-form>
     <div class="client-rate-sheet-batch-controls">
       
-
-      <div class="client-rate-sheet-batch-actions">
+      <div class="client-rate-sheet-batch-actions" data-batch-actions hidden>
         <span class="client-rate-sheet-selected-count" data-selected-count hidden></span>
         <button 
           type="submit" 
@@ -55,7 +60,7 @@
           data-batch-disable
           disabled
         >
-          Disable Linking
+          Deactivate
         </button>
         <button
           type="submit" 
@@ -66,7 +71,7 @@
           data-batch-enable
           disabled
         >
-          Enable Linking
+          Activate
         </button>
       </div>
     </div>

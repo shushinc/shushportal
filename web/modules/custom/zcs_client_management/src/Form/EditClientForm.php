@@ -348,6 +348,8 @@ final class EditClientForm extends FormBase {
       '#suffix' => '</div>',
     ];
 
+    $form['rate_sheets'] = \Drupal\zcs_client_management\RateSheetSelection::build($this->t('Associated Rate Sheets'), (int) $gid);
+
     $form['actions'] = [
       '#type' => 'actions',
       'submit' => [
@@ -363,6 +365,7 @@ final class EditClientForm extends FormBase {
       ],
     ];
     $form['#attached']['library'][] = 'zcs_client_management/client-view-page';
+    $form['#attached']['library'][] = 'zcs_client_management/related-rate-sheets';
     return $form;
   }
 
@@ -458,7 +461,10 @@ final class EditClientForm extends FormBase {
     ]);
 
     $group->save();
-    
+
+    // Only commit modal selections when the client form is submitted.
+    \Drupal\zcs_client_management\RateSheetSelection::save((int) $gid, $form_state, (int) $this->currentUser()->id());
+
     $client_billing_profile = \Drupal::service('zcs_client_management.client_management')->createUpdateClientBilling($group);
     $this->messenger()->addMessage($this->t('Client is updated successfully.'));
     $form_state->setRedirectUrl(Url::fromRoute('view.client_details.page_1'));
