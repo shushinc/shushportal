@@ -10,3 +10,14 @@ client-rate-sheets-filter:
   dependencies:
     - core/drupal
     - core/once
+
+related-rate-sheets:
+  css:
+    theme:
+      css/related-rate-sheets.css: {}
+  js:
+    js/related-rate-sheets.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+    - core/drupalSettings

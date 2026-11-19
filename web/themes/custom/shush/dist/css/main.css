@@ -822,7 +822,7 @@ main {
   text-transform: capitalize;
   letter-spacing: 0.2px;
   text-align: left;
-  margin: 2rem 0 0;
+  margin: 2rem 1rem 1rem;
 }
 #block-shush-page-title h1::first-letter {
   text-transform: capitalize;
@@ -2536,10 +2536,11 @@ body.create-client #edit-actions .form-submit:hover, body.apps-create-from #edit
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 16px;
+  padding: 0.35em 0.75em 0.625em;
 }
 .client-Layout-column-wrapper .client-Layout-column-first .grid-layout-column > .js-form-item {
   font-family: "DM Sans", sans-serif;
-  background: #f5f8fc;
+  background: #f8f8f8;
   border: 1px solid transparent;
   border-radius: 8px;
   padding: 10px;
@@ -2561,7 +2562,7 @@ body.create-client #edit-actions .form-submit:hover, body.apps-create-from #edit
 }
 .client-Layout-column-wrapper .client-Layout-column-first .client-contact-details-col-4 > .fieldset-wrapper .js-form-item {
   font-family: "DM Sans", sans-serif;
-  background: #f5f8fc;
+  background: #f8f8f8;
   border: 1px solid transparent;
   border-radius: 8px;
   padding: 10px;
@@ -2606,7 +2607,7 @@ body.create-client #edit-actions .form-submit:hover, body.apps-create-from #edit
 }
 .client-Layout-column-wrapper .client-Layout-column-second > .js-form-item {
   font-family: "DM Sans", sans-serif;
-  background-color: #f0f3ff;
+  background-color: #f8f8f8;
   border: 1px solid #2e3b8f;
   border-radius: 12px;
   padding: 45px 25px;
@@ -2669,6 +2670,7 @@ body.create-client #edit-actions .form-submit:hover, body.apps-create-from #edit
 }
 
 #edit-api-agreement-covers legend,
+#edit-rate-sheets legend,
 [id^=edit-api-agreement-covers--] legend,
 [id^=edit-selected-rate-sheets--] legend {
   font-family: "DM Sans", sans-serif;
@@ -2685,11 +2687,14 @@ body.create-client #edit-actions .form-submit:hover, body.apps-create-from #edit
   flex-wrap: wrap;
   align-items: center;
 }
+#edit-api-agreement-covers .fieldset-wrapper {
+  gap: 0 15px;
+}
 #edit-api-agreement-covers .fieldset-wrapper .js-form-item,
 [id^=edit-api-agreement-covers--] .fieldset-wrapper .js-form-item,
 [id^=edit-selected-rate-sheets--] .fieldset-wrapper .js-form-item {
   display: flex;
-  flex: 0 0 50%;
+  flex: 0 0 48%;
   align-items: center;
   align-self: baseline;
   margin-bottom: 16px;
@@ -2848,4 +2853,7 @@ body.create-client #edit-actions .form-submit:hover, body.apps-create-from #edit
   max-width: 300px;
   width: 100%;
   height: auto;
+}
+.client-related-rate-sheets {
+
 }

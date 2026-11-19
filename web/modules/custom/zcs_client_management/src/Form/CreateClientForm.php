@@ -320,55 +320,7 @@ class CreateClientForm extends FormBase {
       '#suffix' => '</div>',
     ];
 
-     // UI-only selection: linking rate sheets to clients is a separate task.
-    $form['rate_sheets'] = [
-      '#type' => 'fieldset',
-      '#title' => $this->t('Rate Sheets'),
-      '#attributes' => [
-        'class' => ['custom-fieldset', 'client-rate-sheets-fieldset'],
-      ],
-    ];
-
-    $form['rate_sheets']['filter'] = [
-      '#type' => 'textfield',
-      '#title' => $this->t('Filter rate sheets'),
-      '#title_display' => 'invisible',
-      '#attributes' => [
-        'class' => ['client-rate-sheets-filter'],
-        'placeholder' => $this->t('Search rate sheets by name'),
-        'autocomplete' => 'off',
-      ],
-    ];
-
-    $form['rate_sheets']['items'] = [
-      '#type' => 'container',
-      '#attributes' => [
-        'class' => ['client-rate-sheets-list'],
-      ],
-    ];
-
-    $rate_sheets = \Drupal::database()->select('rate_sheet', 'rs')
-      ->fields('rs', ['id', 'name'])
-      ->orderBy('name', 'ASC')
-      ->execute()
-      ->fetchAll();
-
-    foreach ($rate_sheets as $rate_sheet) {
-      $form['rate_sheets']['items']['rate_sheet_' . $rate_sheet->id] = [
-        '#type' => 'checkbox',
-        '#title' => $rate_sheet->name,
-        '#default_value' => FALSE,
-        '#attributes' => [
-          'class' => ['toggle-checkbox', 'client-rate-sheet-checkbox'],
-        ],
-      ];
-    }
-
-    if (!$rate_sheets) {
-      $form['rate_sheets']['items']['empty'] = [
-        '#markup' => '<p class="client-rate-sheets-empty">' . $this->t('No rate sheets available.') . '</p>',
-      ];
-    }
+    $form['rate_sheets'] = \Drupal\zcs_client_management\RateSheetSelection::build($this->t('Related Rate Sheets'));
 
     $form['actions'] = [
       '#type' => 'actions',
@@ -382,7 +334,7 @@ class CreateClientForm extends FormBase {
     ];
 
     $form['#attached']['library'][] = 'zcs_client_management/client-view-page';
-    $form['#attached']['library'][] = 'zcs_client_management/client-rate-sheets-filter';
+    $form['#attached']['library'][] = 'zcs_client_management/related-rate-sheets';
 
     return $form;
   }
@@ -565,14 +517,8 @@ class CreateClientForm extends FormBase {
       $json[$nid] = $values['attribute_' . $nid];
     }
     $encoded_data = Json::encode($json);
-
-    // Collect the selected rate sheet IDs from the rendered checkboxes.
-    $selected_rate_sheet_ids = [];
-    foreach ($form['rate_sheets']['items'] ?? [] as $key => $element) {
-      if (str_starts_with((string) $key, 'rate_sheet_') && ($element['#type'] ?? NULL) === 'checkbox' && $form_state->getValue($key)) {
-        $selected_rate_sheet_ids[] = (int) substr($key, strlen('rate_sheet_'));
-      }
-    }
+    
+    $selected_rate_sheet_ids = \Drupal\zcs_client_management\RateSheetSelection::selectedIds($form_state);
   
     $partner_name = $form_state->getValue('partner_name');
     $contact_name = $form_state->getValue('contact_name');

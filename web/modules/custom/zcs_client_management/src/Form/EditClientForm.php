@@ -348,73 +348,7 @@ final class EditClientForm extends FormBase {
       '#suffix' => '</div>',
     ];
 
-    // Rate sheets belong to the client Group, not the individual member.
-    $rate_sheets = \Drupal::database()->select('rate_sheet', 'rs')
-      ->fields('rs', ['id', 'name'])
-      ->orderBy('name', 'ASC')
-      ->execute()
-      ->fetchAll();
-
-    $existing_links = \Drupal::database()->select('client_rate_sheet', 'crs')
-      ->fields('crs', ['id', 'rate_sheet_id', 'active', 'rate_sheet_client_status_id'])
-      ->condition('client_id', $gid)
-      ->orderBy('id', 'DESC')
-      ->execute()
-      ->fetchAll();
-
-    // Prefer the latest association if a rate sheet has multiple records.
-    $links_by_rate_sheet = [];
-    foreach ($existing_links as $link) {
-      if (!isset($links_by_rate_sheet[$link->rate_sheet_id])) {
-        $links_by_rate_sheet[$link->rate_sheet_id] = $link;
-      }
-    }
-
-    $approved_status_id = \Drupal::service('zcs_api_attributes.rate_sheet_service')->getRateStatusId('Approved');
-
-    $form['rate_sheets'] = [
-      '#type' => 'fieldset',
-      '#title' => $this->t('Rate Sheets'),
-      '#attributes' => [
-        'class' => ['custom-fieldset', 'client-rate-sheets-fieldset'],
-      ],
-    ];
-    $form['rate_sheets']['filter'] = [
-      '#type' => 'textfield',
-      '#title' => $this->t('Filter rate sheets'),
-      '#title_display' => 'invisible',
-      '#attributes' => [
-        'class' => ['client-rate-sheets-filter'],
-        'placeholder' => $this->t('Search rate sheets by name'),
-        'autocomplete' => 'off',
-      ],
-    ];
-    $form['rate_sheets']['items'] = [
-      '#type' => 'container',
-      '#attributes' => ['class' => ['client-rate-sheets-list']],
-    ];
-
-    foreach ($rate_sheets as $rate_sheet) {
-      $link = $links_by_rate_sheet[$rate_sheet->id] ?? NULL;
-      $is_approved = $link && (int) $link->rate_sheet_client_status_id === $approved_status_id;
-      $form['rate_sheets']['items']['rate_sheet_' . $rate_sheet->id] = [
-        '#type' => 'checkbox',
-        '#title' => $rate_sheet->name . ($is_approved ? ' (' . $this->t('Approved') . ')' : ''),
-        '#default_value' => $is_approved || ($link && (int) $link->active === 1),
-        '#disabled' => $is_approved,
-        '#attributes' => [
-          'class' => ['toggle-checkbox', 'client-rate-sheet-checkbox'],
-        ],
-      ];
-    }
-    if (!$rate_sheets) {
-      $form['rate_sheets']['items']['empty'] = [
-        '#markup' => '<p>' . $this->t('No rate sheets available.') . '</p>',
-      ];
-    }
-
-    $form['#attached']['library'][] = 'zcs_client_management/client-view-page';
-    $form['#attached']['library'][] = 'zcs_client_management/client-rate-sheets-filter';
+    $form['rate_sheets'] = \Drupal\zcs_client_management\RateSheetSelection::build($this->t('Related Rate Sheets'), (int) $gid);
 
     $form['actions'] = [
       '#type' => 'actions',
@@ -431,6 +365,7 @@ final class EditClientForm extends FormBase {
       ],
     ];
     $form['#attached']['library'][] = 'zcs_client_management/client-view-page';
+    $form['#attached']['library'][] = 'zcs_client_management/related-rate-sheets';
     return $form;
   }
 
@@ -527,83 +462,9 @@ final class EditClientForm extends FormBase {
 
     $group->save();
 
-     // Apply only changes to non-approved client/rate sheet associations.
-    $gid = (int) $this->request->get('id');
-    $database = \Drupal::database();
-    $service = \Drupal::service('zcs_api_attributes.rate_sheet_service');
-    $approved_status_id = $service->getRateStatusId('Approved');
-    $pending_status_id = $service->getRateStatusId('Pending');
-    $existing_links = $database->select('client_rate_sheet', 'crs')
-      ->fields('crs', ['id', 'rate_sheet_id', 'active', 'rate_sheet_client_status_id'])
-      ->condition('client_id', $gid)
-      ->orderBy('id', 'DESC')
-      ->execute()
-      ->fetchAll();
+    // Only commit modal selections when the client form is submitted.
+    \Drupal\zcs_client_management\RateSheetSelection::save((int) $gid, $form_state, (int) $this->currentUser()->id());
 
-    $links_by_rate_sheet = [];
-    foreach ($existing_links as $link) {
-      if (!isset($links_by_rate_sheet[$link->rate_sheet_id])) {
-        $links_by_rate_sheet[$link->rate_sheet_id] = $link;
-      }
-    }
-
-    foreach ($form['rate_sheets']['items'] ?? [] as $key => $element) {
-      if (!str_starts_with((string) $key, 'rate_sheet_') || ($element['#type'] ?? NULL) !== 'checkbox') {
-        continue;
-      }
-      $rate_sheet_id = (int) substr($key, strlen('rate_sheet_'));
-      $link = $links_by_rate_sheet[$rate_sheet_id] ?? NULL;
-      // Disabled controls do not submit values. Always enforce this server-side.
-      if ($link && (int) $link->rate_sheet_client_status_id === $approved_status_id) {
-        continue;
-      }
-
-      $selected = (bool) $form_state->getValue($key);
-      $currently_active = $link && (int) $link->active === 1;
-      if ($selected && !$currently_active) {
-        try {
-          if ($link) {
-            // Re-enable an existing unapproved relationship.
-            $database->update('client_rate_sheet')
-              ->fields(['active' => 1])
-              ->condition('id', $link->id)
-              ->execute();
-          }
-          else {
-            $service->createClientRateSheets($rate_sheet_id, [$gid], (int) $this->currentUser()->id());
-          }
-        }
-        catch (\Exception $e) {
-          \Drupal::logger('zcs_client_management')->error('Could not associate client @client with rate sheet @sheet: @error', [
-            '@client' => $gid,
-            '@sheet' => $rate_sheet_id,
-            '@error' => $e->getMessage(),
-          ]);
-          $this->messenger()->addError($this->t('Could not update rate sheet @sheet.', ['@sheet' => $rate_sheet_id]));
-        }
-      }
-      elseif (!$selected && $currently_active) {
-        if ($pending_status_id !== NULL && (int) $link->rate_sheet_client_status_id === $pending_status_id) {
-          // Pending links can be withdrawn completely before approval.
-          // Include the status condition to avoid deleting a concurrently approved link.
-          $database->delete('client_rate_sheet')
-            ->condition('id', $link->id)
-            ->condition('client_id', $gid)
-            ->condition('rate_sheet_client_status_id', $pending_status_id)
-            ->execute();
-        }
-        else {
-          // Preserve non-pending records and their approval history.
-          $database->update('client_rate_sheet')
-            ->fields(['active' => 0])
-            ->condition('id', $link->id)
-            ->condition('client_id', $gid)
-            ->condition('rate_sheet_client_status_id', $approved_status_id, '<>')
-            ->execute();
-        }
-      }
-    }
-    
     $client_billing_profile = \Drupal::service('zcs_client_management.client_management')->createUpdateClientBilling($group);
     $this->messenger()->addMessage($this->t('Client is updated successfully.'));
     $form_state->setRedirectUrl(Url::fromRoute('view.client_details.page_1'));

@@ -14,6 +14,9 @@
         var disableButton = form.querySelector('[data-batch-disable]');
         var enableButton = form.querySelector('[data-batch-enable]');
         var selectedCountDisplay = form.querySelector('[data-selected-count]');
+        var actionsContainer = form.querySelector('[data-batch-actions]');
+        var statusFilter = document.querySelector('[data-client-rate-sheet-status-filter]');
+        var actionMap = {pending: [approveButton, rejectButton], approved: [disableButton], disabled: [enableButton]};
 
         function handleBulkAction(button, actionLabel) {
           if (!button) {
@@ -85,19 +88,35 @@
             }
           }
 
-          // Enable/disable batch action buttons
           var hasSelection = checkedCount > 0;
-          if (approveButton) {
-            approveButton.disabled = !hasSelection;
+
+          // Show only operations valid for every selected row.
+          var selectedStatuses = [];
+          itemCheckboxes.forEach(function (checkbox) {
+            if (checkbox.checked && !checkbox.disabled) {
+              selectedStatuses.push(checkbox.getAttribute('data-status'));
+            }
+          });
+
+          var applicable = selectedStatuses.length
+            ? (actionMap[selectedStatuses[0]] || [])
+            : [];
+
+          if (selectedStatuses.some(function (status) {
+            return status !== selectedStatuses[0];
+          })) {
+            applicable = [];
           }
-          if (rejectButton) {
-            rejectButton.disabled = !hasSelection;
-          }
-          if (disableButton) {
-            disableButton.disabled = !hasSelection;
-          }
-          if (enableButton) {
-            enableButton.disabled = !hasSelection;
+
+          [approveButton, rejectButton, disableButton, enableButton].forEach(function (button) {
+            if (button) {
+              button.hidden = applicable.indexOf(button) === -1;
+              button.disabled = !hasSelection || button.hidden;
+            }
+          });
+
+          if (actionsContainer) {
+            actionsContainer.hidden = !hasSelection || applicable.length === 0;
           }
         }
 
@@ -133,11 +152,18 @@
         }
 
         if (disableButton) {
-          handleBulkAction(disableButton, 'disable');
+          handleBulkAction(disableButton, 'deactivate');
         }
 
         if (enableButton) {
-          handleBulkAction(enableButton, 'enable');
+          handleBulkAction(enableButton, 'activate');
+        }
+
+        // The status filter submits the existing GET search form.
+        if (statusFilter) {
+          statusFilter.addEventListener('change', function () {
+            statusFilter.form.requestSubmit();
+          });
         }
 
         // Initialize state
