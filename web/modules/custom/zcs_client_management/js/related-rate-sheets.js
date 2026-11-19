@@ -61,7 +61,7 @@
           if (!entries.length) {
             const row = createElement('tr');
             const cell = createElement('td', 'client-related-rate-sheets-empty', translate('none', 'No related rate sheets selected.'));
-            cell.colSpan = 3;
+            cell.colSpan = 4;
             row.appendChild(cell);
             tableBody.appendChild(row);
             return;
@@ -70,7 +70,13 @@
           entries.forEach((sheet) => {
             const id = asId(sheet.id);
             const row = createElement('tr');
-            const nameCell = createElement('td', '', sheet.name);
+            const nameCell = createElement('td');
+            const nameLink = createElement('a', 'client-related-sheet-link', sheet.name);
+            nameLink.href = sheet.url;
+            nameLink.target = '_blank';
+            nameLink.rel = 'noopener noreferrer';
+            nameCell.appendChild(nameLink);
+            const dateCell = createElement('td', '', sheet.effective_date || '—');
             const status = displayStatus(sheet);
             const statusCell = createElement('td');
             const statusTag = createElement('span', 'client-related-status client-related-status--' + status.toLowerCase().replace(/[^a-z0-9]/g, '-'), status);
@@ -88,7 +94,7 @@
               });
               actionCell.appendChild(button);
             }
-            row.append(nameCell, statusCell, actionCell);
+            row.append(nameCell, dateCell, statusCell, actionCell);
             tableBody.appendChild(row);
           });
         }

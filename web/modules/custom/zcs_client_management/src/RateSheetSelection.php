@@ -20,7 +20,7 @@ final class RateSheetSelection {
   public static function build($title, ?int $client_id = NULL): array {
     $database = \Drupal::database();
     $sheets = $database->select('rate_sheet', 'rs')
-      ->fields('rs', ['id', 'name'])
+      ->fields('rs', ['id', 'name', 'effective_date'])
       ->orderBy('name', 'ASC')
       ->execute()
       ->fetchAll();
@@ -59,6 +59,10 @@ final class RateSheetSelection {
       $available[] = [
         'id' => $id,
         'name' => (string) $sheet->name,
+        'effective_date' => is_numeric($sheet->effective_date) && (int) $sheet->effective_date > 0
+          ? date('m/Y', (int) $sheet->effective_date)
+          : '',
+        'url' => \Drupal\Core\Url::fromRoute('zcs_api_attributes.rate_sheet.edit', ['id' => $id])->toString(),
         'status' => $status,
         'locked' => $locked,
         'active' => $is_active,
@@ -116,7 +120,7 @@ final class RateSheetSelection {
         '#attributes' => ['class' => ['client-related-rate-sheets-table-wrap']],
         'markup' => [
           '#markup' => '<table class="client-related-rate-sheets-table"><thead><tr><th>' .
-            t('Rate Sheet') . '</th><th>' . t('Linking Status') . '</th><th>' .
+            t('Rate Sheet') . '</th><th>' . t('Effective Date') . '</th><th>' . t('Linking Status') . '</th><th>' .
             t('Actions') . '</th></tr></thead><tbody></tbody></table>',
         ],
       ],

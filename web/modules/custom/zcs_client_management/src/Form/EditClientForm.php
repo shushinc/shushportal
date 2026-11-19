@@ -348,7 +348,7 @@ final class EditClientForm extends FormBase {
       '#suffix' => '</div>',
     ];
 
-    $form['rate_sheets'] = \Drupal\zcs_client_management\RateSheetSelection::build($this->t('Related Rate Sheets'), (int) $gid);
+    $form['rate_sheets'] = \Drupal\zcs_client_management\RateSheetSelection::build($this->t('Associated Rate Sheets'), (int) $gid);
 
     $form['actions'] = [
       '#type' => 'actions',

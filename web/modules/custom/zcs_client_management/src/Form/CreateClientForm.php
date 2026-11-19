@@ -320,7 +320,7 @@ class CreateClientForm extends FormBase {
       '#suffix' => '</div>',
     ];
 
-    $form['rate_sheets'] = \Drupal\zcs_client_management\RateSheetSelection::build($this->t('Related Rate Sheets'));
+    $form['rate_sheets'] = \Drupal\zcs_client_management\RateSheetSelection::build($this->t('Associated Rate Sheets'));
 
     $form['actions'] = [
       '#type' => 'actions',
