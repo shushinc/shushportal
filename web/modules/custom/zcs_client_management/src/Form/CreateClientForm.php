@@ -550,8 +550,7 @@ class CreateClientForm extends FormBase {
     $additional_name = $form_state->getValue('address')['additional_name'];
     $family_name =  $form_state->getValue('address')['family_name'];
 
-    if (1 == 2) {
-    // if (\Drupal::moduleHandler()->moduleExists('zcs_kong')) {
+    if (\Drupal::moduleHandler()->moduleExists('zcs_kong')) {
       // create consumer in kong:
       try {
         $response = \Drupal::service('zcs_kong.kong_gateway')->createConsumer($partner_name, $contact_email);
