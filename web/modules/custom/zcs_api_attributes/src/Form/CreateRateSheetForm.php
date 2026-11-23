@@ -4,6 +4,7 @@ namespace Drupal\zcs_api_attributes\Form;
 
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Datetime\DateFormatterInterface;
+use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
@@ -50,6 +51,13 @@ class CreateRateSheetForm extends FormBase {
   protected $dateFormatter;
 
   /**
+   * The database connection.
+   *
+   * @var \Drupal\Core\Database\Connection
+   */
+  protected $database;
+
+  /**
    * The rate sheet service.
    *
    * @var \Drupal\zcs_api_attributes\Service\RateSheetService
@@ -72,6 +80,8 @@ class CreateRateSheetForm extends FormBase {
    *   The config factory.
    * @param \Drupal\Core\Datetime\DateFormatterInterface $date_formatter
    *   The date formatter.
+   * @param \Drupal\Core\Database\Connection $database
+   *  The database connection.
    * @param \Drupal\zcs_api_attributes\Service\RateSheetService $rate_sheet_service
    *   The rate sheet service.
    * @param \Drupal\Core\Messenger\MessengerInterface $messenger
@@ -81,6 +91,7 @@ class CreateRateSheetForm extends FormBase {
     EntityTypeManagerInterface $entity_type_manager,
     ConfigFactoryInterface $config_factory,
     DateFormatterInterface $date_formatter,
+    Connection $database,
     RateSheetService $rate_sheet_service,
     MessengerInterface $messenger
   ) {
@@ -88,6 +99,7 @@ class CreateRateSheetForm extends FormBase {
     $this->entityTypeManager = $entity_type_manager;
     $this->configFactory = $config_factory;
     $this->dateFormatter = $date_formatter;
+    $this->database = $database;
     $this->rateSheetService = $rate_sheet_service;
     $this->messenger = $messenger;
   }
@@ -100,6 +112,7 @@ class CreateRateSheetForm extends FormBase {
       $container->get('entity_type.manager'),
       $container->get('config.factory'),
       $container->get('date.formatter'),
+      $container->get('database'),
       $container->get('zcs_api_attributes.rate_sheet_service'),
       $container->get('messenger')
     );
@@ -147,22 +160,23 @@ class CreateRateSheetForm extends FormBase {
       '#weight' => 0,
     ];
 
-    // Effective date.
+    // QA can select any effective day, including past dates.
+    $is_qa = $this->currentUser()->hasRole('shush_qa');
     $form['attribute_date'] = [
       '#type' => 'date',
-      '#default_value' => date('Y-m-d'),
+      '#default_value' => $is_qa ? date('Y-m-d') : date('Y-m-01'),
       '#weight' => 1,
-      '#attributes' => [
-        'min' => date('Y-m-d'),
-        'type'=> 'month'
-      ],
-      '#date_date_format' => 'm/Y',
+      '#attributes' => $is_qa
+        ? []
+        : ['min' => date('Y-m-01'), 'type' => 'month'],
+      '#date_date_format' => $is_qa ? 'Y-m-d' : 'm/Y',
     ];
 
     // Markup retail.
     $form['retail_markup_percentage'] = [
       '#type' => 'number',
       '#min' => 0,
+      '#max' => 100,
       '#step' => 1,
       '#required' => TRUE,
     ];
@@ -249,33 +263,48 @@ class CreateRateSheetForm extends FormBase {
   public function validateForm(array &$form, FormStateInterface $form_state) {
     $values = $form_state->getValues();
 
-    // Validate rate sheet name.
-    if (empty(trim($values['name']))) {
-      $form_state->setErrorByName('name', $this->t('Rate sheet name is required.'));
+    $markup = $values['retail_markup_percentage'] ?? NULL;
+    if (!is_numeric($markup) || (float) $markup < 0 || (float) $markup > 100) {
+      $form_state->setErrorByName('retail_markup_percentage', $this->t('Enterprise Custom Markup must be between 0 and 100.'));
     }
 
-    // Validate effective date.
+    // Validate rate sheet name.
+    $name = trim($values['name'] ?? '');
+    if (empty($name) || $name === '') {
+      $form_state->setErrorByName('name', $this->t('Rate sheet name is required.'));
+    }
+    else {
+      // Check for duplicate rate sheet name.
+       $duplicate = $this->database->select('rate_sheet', 'rs')
+        ->condition('rs.name', $name)
+        ->countQuery()
+        ->execute()
+        ->fetchField();
+
+      if ($duplicate) {
+        $form_state->setErrorByName('name', $this->t('A rate sheet with this name already exists. Please choose a different name.'));
+      }
+    }
+
+    // QA users may select an exact day, including dates in the past.
+    $is_qa = $this->currentUser()->hasRole('shush_qa');
     $effective_date = $values['attribute_date'] ?? NULL;
     if (empty($effective_date)) {
       $form_state->setErrorByName('attribute_date', $this->t('Effective date is required.'));
     }
     else {
-      $effectiveDate = \DateTimeImmutable::createFromFormat('Y-m', $effective_date);
+      $format = $is_qa ? '!Y-m-d' : '!Y-m';
+      $effective_date_input = $is_qa
+        ? $effective_date
+        : substr($effective_date, 0, 7);
+      $effectiveDate = \DateTimeImmutable::createFromFormat($format, $effective_date_input);
+      $errors = \DateTimeImmutable::getLastErrors();
 
-      if (!$effectiveDate) {
-        $form_state->setErrorByName('attribute_date', $this->t('Effective date must include a valid month and year.'));
+      if (!$effectiveDate || ($errors !== FALSE && ($errors['warning_count'] || $errors['error_count']))) {
+        $form_state->setErrorByName('attribute_date', $this->t('Effective date is invalid.'));
       }
-      else {
-        $effectiveDate = $effectiveDate->setDate(
-          (int) $effectiveDate->format('Y'),
-          (int) $effectiveDate->format('m'),
-          1
-        );
-        $currentMonthStart = new \DateTimeImmutable('first day of this month');
-
-        if ($effectiveDate < $currentMonthStart) {
-          $form_state->setErrorByName('attribute_date', $this->t('Effective date cannot be in the past.'));
-        }
+      elseif (!$is_qa && $effectiveDate < new \DateTimeImmutable('first day of this month midnight')) {
+        $form_state->setErrorByName('attribute_date', $this->t('Effective date cannot be in the past.'));
       }
     }
 
@@ -318,6 +347,18 @@ class CreateRateSheetForm extends FormBase {
         if ($to != -1 && (!is_numeric($to) || floatval($to) < floatval($from))) {
           $form_state->setError($form, $this->t('Invalid "to" range value for attribute @id. Must be greater than "from" or -1 for unbounded.', ['@id' => $attribute_id]));
         }
+
+        $partial_range = isset($range['partial_range']) ? str_replace(',', '', $range['partial_range']) : NULL;
+        $success_rate = isset($range['success_rate']) ? str_replace(',', '', $range['success_rate']) : NULL;
+
+        if (!is_numeric($partial_range) || (float) $partial_range < 0) {
+          $form_state->setError($form, $this->t('Partial Tx Unit Price for attribute @id cannot be negative.', ['@id' => $attribute_id]));
+        }
+
+        if (!is_numeric($success_rate) || (float) $success_rate < 0) {
+          $form_state->setError($form, $this->t('Successful Tx Unit Price for attribute @id cannot be negative.', ['@id' => $attribute_id]));
+        }
+
       }
     }
   }
@@ -360,14 +401,12 @@ class CreateRateSheetForm extends FormBase {
         }
       }
 
-      $effectiveDate = \DateTimeImmutable::createFromFormat('Y-m', $values['attribute_date'] ?? '');
-      $effectiveDate = $effectiveDate
-        ? $effectiveDate->setDate(
-          (int) $effectiveDate->format('Y'),
-          (int) $effectiveDate->format('m'),
-          1
-        )
-        : new \DateTimeImmutable('first day of this month');
+      $is_qa = $this->currentUser()->hasRole('shush_qa');
+      $effective_date_input = (string) $values['attribute_date'];
+      $effectiveDate = \DateTimeImmutable::createFromFormat(
+        $is_qa ? '!Y-m-d' : '!Y-m',
+        $is_qa ? $effective_date_input : substr($effective_date_input, 0, 7)
+      );
 
       $rate_sheet_id = $this->rateSheetService->createRateSheet([
         'name' => $values['name'],

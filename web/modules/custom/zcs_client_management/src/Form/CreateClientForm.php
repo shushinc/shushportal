@@ -320,6 +320,8 @@ class CreateClientForm extends FormBase {
       '#suffix' => '</div>',
     ];
 
+    $form['rate_sheets'] = \Drupal\zcs_client_management\RateSheetSelection::build($this->t('Associated Rate Sheets'));
+
     $form['actions'] = [
       '#type' => 'actions',
       'submit' => [
@@ -332,6 +334,7 @@ class CreateClientForm extends FormBase {
     ];
 
     $form['#attached']['library'][] = 'zcs_client_management/client-view-page';
+    $form['#attached']['library'][] = 'zcs_client_management/related-rate-sheets';
 
     return $form;
   }
@@ -514,8 +517,8 @@ class CreateClientForm extends FormBase {
       $json[$nid] = $values['attribute_' . $nid];
     }
     $encoded_data = Json::encode($json);
-
-    // Process selected rate sheets - we'll handle client_rate_sheet table separately
+    
+    $selected_rate_sheet_ids = \Drupal\zcs_client_management\RateSheetSelection::selectedIds($form_state);
   
     $partner_name = $form_state->getValue('partner_name');
     $contact_name = $form_state->getValue('contact_name');
@@ -550,7 +553,7 @@ class CreateClientForm extends FormBase {
     if (\Drupal::moduleHandler()->moduleExists('zcs_kong')) {
       // create consumer in kong:
       try {
-        $response = \Drupal::service('zcs_kong.kong_gateway')->createConsumer($contact_name, $contact_email);
+        $response = \Drupal::service('zcs_kong.kong_gateway')->createConsumer($partner_name, $contact_email);
         if($response != 'error') {
           $status_code = $response->getStatusCode();
           $kong_response = $response->getBody()->getContents();
@@ -596,6 +599,7 @@ class CreateClientForm extends FormBase {
               'created' => \Drupal::time()->getRequestTime(),
             ]);
             $group->save();
+            $this->linkSelectedRateSheets($group, $selected_rate_sheet_ids);
 
             $client_billing_profile = \Drupal::service('zcs_client_management.client_management')->createUpdateClientBilling($group);
             $this->messenger()->addMessage($this->t('Client is invited successfully.'));
@@ -657,11 +661,44 @@ class CreateClientForm extends FormBase {
       ]);
       $client_billing_profile = \Drupal::service('zcs_client_management.client_management')->createUpdateClientBilling($group);
       $group->save();
+      $this->linkSelectedRateSheets($group, $selected_rate_sheet_ids);
       $form_state->setRedirectUrl(Url::fromRoute('view.client_details.page_1'));
     }
   }
 
+  /**
+   * Submits selected client/rate sheet relationships for approval.
+   */
+  protected function linkSelectedRateSheets(Group $group, array $rate_sheet_ids): void {
+    if (empty($rate_sheet_ids)) {
+      return;
+    }
 
+    $service = \Drupal::service('zcs_api_attributes.rate_sheet_service');
+    foreach (array_unique($rate_sheet_ids) as $rate_sheet_id) {
+      try {
+        $service->createClientRateSheets(
+          (int) $rate_sheet_id,
+          [(int) $group->id()],
+          (int) $this->currentUser()->id()
+        );
+      }
+      catch (\Exception $e) {
+        \Drupal::logger('zcs_client_management')->error(
+          'Failed to associate client @client with rate sheet @sheet: @message',
+          [
+            '@client' => $group->id(),
+            '@sheet' => $rate_sheet_id,
+            '@message' => $e->getMessage(),
+          ]
+        );
+        $this->messenger()->addError($this->t(
+          'Client created, but rate sheet @sheet could not be submitted for approval.',
+          ['@sheet' => $rate_sheet_id]
+        ));
+      }
+    }
+  }
 
   function customAddressAlter(array $element, \Drupal\Core\Form\FormStateInterface $form_state) {
     // Remove specific subfields

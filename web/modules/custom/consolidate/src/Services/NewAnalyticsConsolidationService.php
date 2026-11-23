@@ -169,7 +169,7 @@ class NewAnalyticsConsolidationService {
     return $result['total'] ?? 0;
   }
 
-  public function consolidateMonth(string $group, string $date): int {
+  public function consolidateMonth(string $group, string $date): float {
     $referenceDateTime = new DrupalDateTime($date);
 
     $firstDayOfTheMonth = clone $referenceDateTime;
@@ -193,7 +193,16 @@ class NewAnalyticsConsolidationService {
     $result = $this->getAnalyticsInDateRange($group, $startDate, $endDate);
     $result = reset($result['rows']);
 
-    return $result['total'] ?? 0;
+    \Drupal::logger('analytics_debug')->notice('Group: @group | Start: @start | End: @end | Result: @result',
+      [
+        '@group' => $group,
+        '@start' => $startDate,
+        '@end' => $endDate,
+        '@result' => json_encode($result),
+      ]
+    );
+
+    return (float) ($result['total'] ?? 0);
   }
 
   public function consolidateYear(string $group, string $date): int {

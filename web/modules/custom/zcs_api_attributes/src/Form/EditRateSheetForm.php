@@ -210,7 +210,7 @@ class EditRateSheetForm extends FormBase {
       '#default_value' => $rate_sheet->name,
       '#description' => $this->t('The rate sheet name.'),
       '#required' => TRUE,
-      '#disabled' => $can_edit_clients_only,
+      '#disabled' => !$can_edit,
     ];
 
     // Currencies form select.
@@ -223,7 +223,9 @@ class EditRateSheetForm extends FormBase {
 
     $form['attribute_date'] = [
       '#type' => 'textfield',
-      '#default_value' => date('m/Y', $rate_sheet->effective_date),
+      '#default_value' => is_numeric($rate_sheet->effective_date)
+        ? date('m/Y', (int) $rate_sheet->effective_date)
+        : '',
       '#weight' => 1,
       '#attributes' => [
         'type'=> 'month'
@@ -236,10 +238,11 @@ class EditRateSheetForm extends FormBase {
     $form['retail_markup_percentage'] = [
       '#type' => 'number',
       '#min' => 0,
+      '#max' => 100,
       '#step' => 1,
       '#required' => TRUE,
       '#default_value' => $rate_sheet->markup_retail,
-      '#disabled' => $can_edit_clients_only,
+      '#disabled' => !$can_edit,
     ];
 
     // Load rate sheet items.
@@ -481,6 +484,11 @@ class EditRateSheetForm extends FormBase {
       return;
     }
 
+    $markup = $values['retail_markup_percentage'] ?? NULL;
+    if (!is_numeric($markup) || (float) $markup < 0 || (float) $markup > 100) {
+      $form_state->setErrorByName('retail_markup_percentage', $this->t('Enterprise Custom Markup must be between 0 and 100.'));
+    }
+
     // Validate rate sheet name.
     if (empty(trim($values['name']))) {
       $form_state->setErrorByName('name', $this->t('Rate sheet name is required.'));
@@ -615,7 +623,6 @@ class EditRateSheetForm extends FormBase {
         ->fields([
           'name' => $values['name'],
           'markup_retail' => $values['retail_markup_percentage'],
-          'effective_date' => strtotime($values['attribute_date']),
         ])
         ->condition('id', $rate_sheet_id)
         ->execute();

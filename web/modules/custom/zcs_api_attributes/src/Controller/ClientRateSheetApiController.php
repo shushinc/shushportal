@@ -101,9 +101,29 @@ class ClientRateSheetApiController extends ControllerBase {
    */
   public function getRanges(Request $request): JsonResponse {
 
+    $this->logger->info(
+      'Received aggregate pricing request. Method: @method. URI: @uri. Content: @content',
+      [
+        '@method' => $request->getMethod(),
+        '@uri' => $request->getUri(),
+        '@content' => $request->getContent(),
+      ]
+    );
+
     $account = $this->authenticateSuperAdmin($request);
 
+    // todo: improve error handling for authentication failures, e.g., log attempts, rate limit, etc.
+    // with throwable errors, we can log the exception details for debugging purposes.
     if (!$account) {
+
+      $this->logger->warning(
+        'Unauthorized aggregate pricing request. Method: @method. Path: @path.',
+        [
+          '@method' => $request->getMethod(),
+          '@path' => $request->getPathInfo(),
+        ]
+      );
+
       return new JsonResponse([
           'error' => 'Unauthorized',
           'message' => 'Valid Super Admin credentials are required.',
@@ -125,6 +145,14 @@ class ClientRateSheetApiController extends ControllerBase {
 
     // Validate top-level structure
     if (!isset($payload['buckets']) || !is_array($payload['buckets'])) {
+      $this->logger->warning(
+        'Invalid aggregate pricing request payload. Method: @method. Path: @path. Payload: @payload',
+        [
+          '@method' => $request->getMethod(),
+          '@path' => $request->getPathInfo(),
+          '@payload' => json_encode($payload),
+        ]
+      );
       return new JsonResponse(
         ['error' => 'Missing or invalid buckets array'],
         400
@@ -132,6 +160,14 @@ class ClientRateSheetApiController extends ControllerBase {
     }
 
     if (empty($payload['buckets'])) {
+      $this->logger->warning(
+        'Invalid aggregate pricing request payload. Method: @method. Path: @path. Payload: @payload',
+        [
+          '@method' => $request->getMethod(),
+          '@path' => $request->getPathInfo(),
+          '@payload' => json_encode($payload),
+        ]
+      );
       return new JsonResponse(
         ['error' => 'Buckets array cannot be empty'],
         400
@@ -142,12 +178,25 @@ class ClientRateSheetApiController extends ControllerBase {
       // Process payload through service
       $result = $this->rateSheetService->processAggregatePricing($payload);
 
-      return new JsonResponse($result, 200);
+      return new JsonResponse(
+        $result,
+        $this->getAggregateHttpStatus($result['rows'] ?? [])
+      );
     }
-    catch (\Exception $e) {
-      $this->getLogger('zcs_api_attributes')->error(
-        'Error processing aggregate pricing: @message',
-        ['@message' => $e->getMessage()]
+    catch (\DomainException $e) {
+      $status = in_array($e->getCode(), [404, 409, 422], TRUE) ? $e->getCode() : 422;
+      return new JsonResponse(['error' => $e->getMessage()], $status);
+    }
+    catch (\Throwable $e) {
+      $this->logger->error(
+        'Aggregate pricing request failed. Error: @message. '
+        . 'File: @file. Line: @line.',
+        [
+          '@message' => $e->getMessage(),
+          '@file' => $e->getFile(),
+          '@line' => $e->getLine(),
+          'exception' => $e,
+        ]
       );
 
       return new JsonResponse(
@@ -155,6 +204,34 @@ class ClientRateSheetApiController extends ControllerBase {
         500
       );
     }
+  }
+
+  /**
+   * Determine the HTTP status for Aggregates' bucket-level contract.
+   *
+   * 200: all new successes.
+   * 207: at least one replay or failure, but not all failures.
+   * 500: every bucket failed.
+   */
+  protected function getAggregateHttpStatus(array $rows): int {
+    $statuses = array_column($rows, 'status');
+    $count = count($statuses);
+    if ($count === 0) {
+      return 500;
+    }
+
+    $failed = count(array_filter(
+      $statuses,
+      static fn ($status) => $status === 'failed'
+    ));
+    if ($failed === $count) {
+      return 500;
+    }
+
+    return count(array_filter(
+      $statuses,
+      static fn ($status) => $status !== 'success'
+    )) > 0 ? 207 : 200;
   }
 
 

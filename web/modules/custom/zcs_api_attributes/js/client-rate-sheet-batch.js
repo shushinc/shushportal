@@ -14,6 +14,9 @@
         var disableButton = form.querySelector('[data-batch-disable]');
         var enableButton = form.querySelector('[data-batch-enable]');
         var selectedCountDisplay = form.querySelector('[data-selected-count]');
+        var actionsContainer = form.querySelector('[data-batch-actions]');
+        var statusFilter = document.querySelector('[data-client-rate-sheet-status-filter]');
+        var actionMap = {pending: [approveButton, rejectButton], approved: [disableButton], disabled: [enableButton]};
 
         function handleBulkAction(button, actionLabel) {
           if (!button) {
@@ -85,19 +88,35 @@
             }
           }
 
-          // Enable/disable batch action buttons
           var hasSelection = checkedCount > 0;
-          if (approveButton) {
-            approveButton.disabled = !hasSelection;
+
+          // Show only operations valid for every selected row.
+          var selectedStatuses = [];
+          itemCheckboxes.forEach(function (checkbox) {
+            if (checkbox.checked && !checkbox.disabled) {
+              selectedStatuses.push(checkbox.getAttribute('data-status'));
+            }
+          });
+
+          var applicable = selectedStatuses.length
+            ? (actionMap[selectedStatuses[0]] || [])
+            : [];
+
+          if (selectedStatuses.some(function (status) {
+            return status !== selectedStatuses[0];
+          })) {
+            applicable = [];
           }
-          if (rejectButton) {
-            rejectButton.disabled = !hasSelection;
-          }
-          if (disableButton) {
-            disableButton.disabled = !hasSelection;
-          }
-          if (enableButton) {
-            enableButton.disabled = !hasSelection;
+
+          [approveButton, rejectButton, disableButton, enableButton].forEach(function (button) {
+            if (button) {
+              button.hidden = applicable.indexOf(button) === -1;
+              button.disabled = !hasSelection || button.hidden;
+            }
+          });
+
+          if (actionsContainer) {
+            actionsContainer.hidden = !hasSelection || applicable.length === 0;
           }
         }
 
@@ -133,47 +152,24 @@
         }
 
         if (disableButton) {
-          handleBulkAction(disableButton, 'disable');
+          handleBulkAction(disableButton, 'deactivate');
         }
 
         if (enableButton) {
-          handleBulkAction(enableButton, 'enable');
+          handleBulkAction(enableButton, 'activate');
+        }
+
+        // The status filter submits the existing GET search form.
+        if (statusFilter) {
+          statusFilter.addEventListener('change', function () {
+            statusFilter.form.requestSubmit();
+          });
         }
 
         // Initialize state
         updateSelectionState();
       });
 
-      // Handle rate sheet name filter
-      once('client-rate-sheet-filter', '[data-rate-sheet-name-filter]', context).forEach(function (filterInput) {
-        var filterForm = filterInput.closest('form');
-        
-        if (!filterForm) {
-          return;
-        }
-
-        var tableRows = filterForm.querySelectorAll('.client-rate-sheet-table tbody tr');
-
-        filterInput.addEventListener('input', function () {
-          var query = filterInput.value.trim().toLowerCase();
-
-          tableRows.forEach(function (row) {
-            var rateSheetNameCell = row.cells[3]; // Rate Sheet Name is the 4th column (index 3)
-
-            if (!rateSheetNameCell) {
-              return;
-            }
-
-            var rateSheetName = rateSheetNameCell.textContent.toLowerCase();
-            var matches = !query || rateSheetName.indexOf(query) !== -1;
-
-            row.style.display = matches ? '' : 'none';
-          });
-
-          // Update selection state after filtering
-          updateSelectionState();
-        });
-      });
     }
   };
 

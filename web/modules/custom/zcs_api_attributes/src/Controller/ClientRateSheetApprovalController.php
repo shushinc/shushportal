@@ -64,10 +64,22 @@ Class ClientRateSheetApprovalController extends ControllerBase {
         
         // Get filter parameter from query string
         $request = \Drupal::request();
-        $rate_sheet_name_filter = $request->query->get('rate_sheet_name', '');
+        $rate_sheet_name_filter = trim((string) $request->query->get('rate_sheet_name', ''));
+        $status_filter = strtolower(trim((string) $request->query->get('status', 'pending')));
+        $allowed_statuses = ['pending', 'approved', 'rejected', 'disabled', 'all'];
+        if (!in_array($status_filter, $allowed_statuses, TRUE)) {
+            $status_filter = 'pending';
+        }
         
         // Get all client rate sheets
         $all_client_rate_sheets = $this->rateSheetService->getClientRateSheets();
+
+        // Filter by the displayed status, including Disabled for inactive links.
+        if ($status_filter !== 'all') {
+            $all_client_rate_sheets = array_filter($all_client_rate_sheets, static function ($sheet) use ($status_filter) {
+                return strtolower((string) $sheet['status']) === $status_filter;
+            });
+        }
         
         // Apply filter if provided
         if (!empty($rate_sheet_name_filter)) {
@@ -100,11 +112,23 @@ Class ClientRateSheetApprovalController extends ControllerBase {
             ];
         }
 
+
+        // Keep the pager outside the themed table render array so Drupal
+        // renders it even when the Twig template does not render child elements.
+
         $build = [
-            '#theme' => 'client_rate_sheet_approval',
-            '#content' => [
-                'final' => $final,
-                'rate_sheet_name_filter' => $rate_sheet_name_filter,
+            '#type' => 'container',
+            'listing' => [
+                '#theme' => 'client_rate_sheet_approval',
+                '#content' => [
+                    'final' => $final,
+                    'rate_sheet_name_filter' => $rate_sheet_name_filter,
+                    'status_filter' => $status_filter,
+                    'list_url' => Url::fromRoute('zcs_api_attributes.client_rate_sheet_approval')->toString(),
+                ],
+            ],
+            'pager' => [
+                '#type' => 'pager',
             ],
             '#attached' => [
                 'library' => [
@@ -118,7 +142,7 @@ Class ClientRateSheetApprovalController extends ControllerBase {
         $build['pager'] = [
             '#type' => 'pager',
         ];
-        
+
         return $build;
     }
 

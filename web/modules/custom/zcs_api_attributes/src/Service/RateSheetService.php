@@ -811,13 +811,14 @@ class RateSheetService {
 
   /**
    * Gets all client rate sheets with their details.
-   *
-   * @return array
-   *   Array of client rate sheet data.
+   * 
+   * @param bool $active_only
+   *   Whether to return only active relationships.
    */
   public function getClientRateSheets(): array {
     $query = $this->database->select('client_rate_sheet', 'crs')
-      ->fields('crs', ['rate_sheet_id', 'client_id', 'created_by', 'created_date', 'active', 'rate_sheet_client_status_id']);
+      ->fields('crs', ['rate_sheet_id', 'client_id', 'created_by', 'created_date', 'active', 'rate_sheet_client_status_id'])
+      ->orderBy('crs.id', 'DESC');
     
     $results = $query->execute()->fetchAll();
 
@@ -1059,9 +1060,6 @@ class RateSheetService {
             ->condition('rate_sheet_id', $rate_sheet_id)
             ->condition('client_id', $client_id)
             ->execute();
-
-          // Update group field_selected_rate_sheets
-          $this->updateClientSelectedRateSheets($client_id, $rate_sheet_id, TRUE);
         }
 
         unset($transaction);
@@ -1304,7 +1302,7 @@ class RateSheetService {
       ->condition('crs.rate_sheet_client_status_id', $approved_status_id)
       ->condition('crs.active', 1)
       ->condition('rs.effective_date', $today, '<=')
-      ->orderBy('crs.effective_date', 'DESC')
+      ->orderBy('crs.id', 'DESC')
       ->range(0, 1)
       ->execute()
       ->fetchField();
@@ -1322,27 +1320,202 @@ class RateSheetService {
    *   The enriched payload with pricing information.
    */
   public function processAggregatePricing(array $payload): array {
-    $buckets = $payload['buckets'] ?? [];
-
-    if (empty($buckets)) {
-      return $payload;
-    }
-
-    $client_endpoints = $this->groupEndpointsByClient($buckets);
-
-    $pricing_configuration = $this->loadPricingConfiguration($client_endpoints);
-
     $run_id = (string) ($payload['run_id'] ?? '');
+    $rows = [];
 
-    foreach ($buckets as $index => $bucket) {
-      $payload['buckets'][$index] = $this->processBucket(
-        $bucket,
-        $pricing_configuration,
-        $run_id,
-      );
+    // A failure or replay belongs to its own bucket, not to the entire run.
+    foreach ($payload['buckets'] ?? [] as $bucket) {
+      $source_bucket_id = trim((string) ($bucket['source_bucket_id'] ?? ''));
+      try {
+        if ($source_bucket_id === '') {
+          throw new \InvalidArgumentException('Missing source_bucket_id');
+        }
+
+        // Replays must not depend on today's pricing configuration.
+        $saved = $this->loadSavedPricingRow($source_bucket_id);
+        if ($saved !== NULL) {
+          $rows[] = $this->formatReplayedPricingRow($saved);
+          continue;
+        }
+
+        $validation_error = $this->validateBucket($bucket);
+        if ($validation_error !== NULL) {
+          throw new \InvalidArgumentException($validation_error);
+        }
+
+        $client = (string) $bucket['client'];
+        $anonymous_free = $client === 'Anonymous'
+          && (int) $bucket['total_full_rate_billable_transaction']
+            + (int) $bucket['total_lower_rate_billable_transaction'] === 0;
+
+        // Load only the current bucket's configuration: one invalid client
+        // must not prevent the rest of the run from being processed.
+        $configuration = $anonymous_free
+          ? []
+          : $this->loadPricingConfiguration(
+              $this->groupEndpointsByClient([$bucket])
+            );
+
+        // The pricing log, Analytics node and replay snapshot are atomic.
+        // The unique snapshot primary key also protects concurrent retries.
+        $transaction = $this->database->startTransaction();
+        $processed = $this->processBucket($bucket, $configuration, $run_id);
+
+        if (($processed['pricing_status'] ?? NULL) !== 'success') {
+          throw new \RuntimeException(
+            (string) ($processed['pricing_error'] ?? 'Bucket already processed')
+          );
+        }
+
+        $row = $this->formatSuccessfulPricingRow($processed);
+        $this->database->insert('api_pricing_bucket_result')
+          ->fields([
+            'source_bucket_id' => $source_bucket_id,
+            'response_json' => json_encode($row, JSON_THROW_ON_ERROR),
+            'created_date' => $this->time->getRequestTime(),
+          ])
+          ->execute();
+
+        unset($transaction);
+        $rows[] = $row;
+      }
+      catch (\Throwable $e) {
+        if (isset($transaction)) {
+          $transaction->rollBack();
+          unset($transaction);
+        }
+
+        // A concurrent request may have committed the same bucket first.
+        // Return its persisted result rather than reporting a false failure.
+        try {
+          $saved = $source_bucket_id !== ''
+            ? $this->loadSavedPricingRow($source_bucket_id)
+            : NULL;
+          if ($saved !== NULL) {
+            $rows[] = $this->formatReplayedPricingRow($saved);
+            continue;
+          }
+        }
+        catch (\Throwable $replay_error) {
+          $this->logger->error('Failed to recover replay for @id: @error', [
+            '@id' => $source_bucket_id,
+            '@error' => $replay_error->getMessage(),
+          ]);
+        }
+
+        $this->logger->error('Aggregate pricing bucket @id failed: @error', [
+          '@id' => $source_bucket_id,
+          '@error' => $e->getMessage(),
+        ]);
+        try {
+          $this->logFailedBucket($bucket, $run_id, $e->getMessage());
+        }
+        catch (\Throwable $logging_error) {
+          $this->logger->error('Unable to log failed bucket @id: @error', [
+            '@id' => $source_bucket_id,
+            '@error' => $logging_error->getMessage(),
+          ]);
+        }
+        $rows[] = [
+          'source_bucket_id' => $source_bucket_id,
+          'status' => 'failed',
+          'error' => $e->getMessage(),
+        ];
+      }
     }
 
-    return $payload;
+    return [
+      'schema_version' => $payload['schema_version'] ?? '1.0',
+      'run_id' => $run_id,
+      'hour' => $payload['hour'] ?? NULL,
+      'rows' => $rows,
+    ];
+  }
+
+  /**
+   * Returns the exact committed pricing response for a bucket.
+   */
+  protected function loadSavedPricingRow(string $source_bucket_id): ?array {
+    $json = $this->database->select('api_pricing_bucket_result', 'r')
+      ->fields('r', ['response_json'])
+      ->condition('source_bucket_id', $source_bucket_id)
+      ->execute()
+      ->fetchField();
+
+    if ($json === FALSE) {
+      return NULL;
+    }
+
+    $row = json_decode($json, TRUE, 512, JSON_THROW_ON_ERROR);
+    if (!is_array($row)) {
+      throw new \UnexpectedValueException('Invalid stored pricing response for ' . $source_bucket_id);
+    }
+    return $row;
+  }
+
+
+  /**
+   * Maps the internal pricing result to Aggregates schema 1.0.
+   */
+  protected function formatSuccessfulPricingRow(array $processed): array {
+    $row = $this->formatPricingRow($processed);
+    $transactions = [];
+    foreach ($row['transaction_rows'] ?? [] as $transaction) {
+      $type = (string) ($transaction['transaction_type'] ?? 'Other');
+      $count_field = match ($type) {
+        'Successful' => 'total_full_rate_billable_transaction',
+        'UnSuccessful', 'Unsuccessful Transactions' => 'total_lower_rate_billable_transaction',
+        default => 'total_no_billable_transaction',
+      };
+      $transactions[] = [
+        'transaction_type' => $type === 'UnSuccessful' ? 'Unsuccessful Transactions' : $type,
+        'transaction_type_count' => (int) ($transaction[$count_field] ?? 0),
+        'est_revenue' => (float) ($transaction['est_revenue'] ?? 0),
+      ];
+    }
+    $row['transaction_rows'] = $transactions;
+
+    return [
+      'source_bucket_id' => (string) ($row['source_bucket_id'] ?? ''),
+      'status' => 'success',
+      'message' => 'Bucket processed and saved successfully',
+    ] + $row;
+  }
+
+  /**
+   * Changes only replay metadata; all monetary values remain untouched.
+   */
+  protected function formatReplayedPricingRow(array $row): array {
+    $row['status'] = 'replayed';
+    $row['message'] = 'Previously processed; original saved result returned without charging again';
+    return $row;
+  }
+
+  /**
+   * Builds the documented pricing response without internal diagnostic fields.
+   */
+  protected function formatPricingRow(array $row): array {
+    $keys = [
+      'source_bucket_id', 'datatime', 'carrier_name', 'client',
+      'client_type', 'client_status', 'customer_name', 'endpoint', 'attribute',
+      'pricing_type', 'total_transaction_count',
+      'total_full_rate_billable_transaction',
+      'total_lower_rate_billable_transaction',
+      'total_no_billable_transaction',
+      'unit_price', 'markup_percentage', 'discount_price',
+      'transaction_rows',
+    ];
+
+    $formatted = array_intersect_key($row, array_flip($keys));
+
+    if (isset($formatted['client_type'])) {
+      $formatted['client_type'] = match ($formatted['client_type']) {
+        'demand_partner' => 'demandpartner',
+        default => $formatted['client_type'],
+      };
+    }
+
+    return $formatted;
   }
 
   /**
@@ -1386,6 +1559,13 @@ class RateSheetService {
     $source_bucket_id = (string) ($bucket['source_bucket_id'] ?? '');
 
     if ($source_bucket_id === '') {
+      // log error and return an enriched bucket with error message
+
+      $this->logger->error(
+        'Pricing calculation failed. Missing source_bucket_id in bucket: @bucket',
+        ['@bucket' => json_encode($bucket)]
+      );
+
       return $this->enrichBucketWithError(
         $bucket,
         'Missing source_bucket_id'
@@ -1402,6 +1582,9 @@ class RateSheetService {
       ->execute()
       ->fetchField();
 
+
+    // todo
+    // return http 304 if the bucket has already been processed successfully
     if ($existing_log_id !== FALSE) {
       return $this->enrichBucketAsDuplicate($bucket);
     }
@@ -1409,7 +1592,13 @@ class RateSheetService {
     $validation_error = $this->validateBucket($bucket);
 
     if ($validation_error !== NULL) {
-      $this->logFailedBucket($bucket, $run_id, $validation_error);
+      $this->logger->error(
+        'Pricing calculation failed. Invalid bucket data: @bucket. Error: @error',
+        [
+          '@bucket' => json_encode($bucket),
+          '@error' => $validation_error,
+        ]
+      );
 
       return $this->enrichBucketWithError(
         $bucket,
@@ -1417,6 +1606,7 @@ class RateSheetService {
       );
     }
 
+    $configuration = NULL;
     try {
       $client_key = (string) $bucket['client'];
       $endpoint = (string) $bucket['endpoint'];
@@ -1428,24 +1618,63 @@ class RateSheetService {
       */
       $configuration = $pricing_configuration[$client_key][$endpoint] ?? NULL;
 
+      // Non-billable Anonymous traffic must still be captured in analytics.
+      if ($client_key === 'Anonymous'
+        && (int) $bucket['total_full_rate_billable_transaction']
+          + (int) $bucket['total_lower_rate_billable_transaction'] === 0) {
+        $attribute = $this->resolveApiAttribute($endpoint);
+        if ($attribute === NULL) {
+          throw new \DomainException('API attribute not found for endpoint: ' . $endpoint, 404);
+        }
+
+        $this->createAnalyticsNode(
+          $bucket,
+          $client_key,
+          (string) $attribute['name'],
+          ['total_est_revenue' => 0.0]
+        );
+
+        $bucket['client_type'] = NULL;
+        $bucket['attribute'] = (string) $attribute['name'];
+        $bucket['pricing_type'] = NULL;
+        $bucket['unit_price'] = 0.0;
+        $bucket['markup_percentage'] = 0.0;
+        $bucket['discount_price'] = 0.0;
+        $bucket['transaction_rows'] = [[
+          'transaction_type' => 'Other',
+          'total_no_billable_transaction' => (int) $bucket['total_no_billable_transaction'],
+          'est_revenue' => 0.0,
+        ]];
+        $bucket['pricing_status'] = 'success';
+        return $bucket;
+      }
+
       if ($configuration === NULL) {
         throw new \Exception(
-          'No active pricing configuration found for client and endpoint.'
+          'No active pricing configuration found for client: ' . $client_key . ', Endpoint: ' . $endpoint
         );
       }
+
+      $pricing_type = $configuration['pricing_type'] ?? NULL;
+
+      if (!in_array($pricing_type, ['domestic', 'international'], TRUE)) {
+        throw new \UnexpectedValueException(
+          'Invalid or missing pricing type for client: ' . $client_key
+        );
+      }
+
       $discount_information = $this->loadClientDiscount($configuration['client_id']);
       $ranges = $configuration['ranges'] ?? [];
 
       if (empty($ranges)) {
-        throw new \Exception(
-          'No pricing ranges found for client and endpoint.'
-        );
+        throw new \Exception('No pricing ranges found for client: ' . $client_key . ', Endpoint: ' . $endpoint);
       }
 
       $client_data = [
         'id' => (int) $configuration['client_id'],
         'name' => $client_key,
         'type' => $configuration['client_type'] ?? 'unknown',
+        'status' => $configuration['client_status'] ?? NULL,
       ];
 
       $attribute_data = [
@@ -1505,30 +1734,67 @@ class RateSheetService {
         $client_data,
         $attribute_data,
         $markup_percentage,
-        $calculation
+        $calculation,
+        $pricing_type
       );
     }
     catch (\Exception $e) {
       $error_message = $e->getMessage();
+      $context = [];
+      try {
+        $context = $this->getPricingFailureContext(
+          $bucket,
+          $configuration
+        );
+      }
+      catch (\Throwable $context_error) {
+        $this->logger->error(
+          'Failed to resolve pricing diagnostic context: @message',
+          ['@message' => $context_error->getMessage()]
+        );
+      }
 
       $this->logger->error(
-        'Pricing calculation failed for bucket @bucket_id: @message',
+        'Pricing calculation failed. '
+        . 'Bucket: @bucket. '
+        . 'Client: @client. '
+        . 'Endpoint: @endpoint. '
+        . 'Attribute: @attribute. '
+        . 'Rate Sheet: @rate_sheet. '
+        . 'Error: @error',
         [
-          '@bucket_id' => $source_bucket_id,
-          '@message' => $error_message,
+          '@bucket' => $source_bucket_id,
+          '@client' => (string) ($bucket['client'] ?? 'N/A'),
+          '@endpoint' => (string) ($bucket['endpoint'] ?? 'N/A'),
+          '@attribute' => $context['attribute_name'] ?? 'Not found',
+          '@rate_sheet' => $context['rate_sheet_id'] ?? 'N/A',
+          '@error' => $error_message,
         ]
       );
 
-      $this->logFailedBucket(
-        $bucket,
-        $run_id,
-        $error_message
-      );
+      try {
+        $this->logFailedBucket(
+          $bucket,
+          $run_id,
+          $error_message,
+          $context
+        );
+      }
+      catch (\Throwable $logging_error) {
+        $this->logger->error(
+          'Failed to persist pricing failure for bucket @bucket: @message',
+          [
+            '@bucket' => $source_bucket_id,
+            '@message' => $logging_error->getMessage(),
+          ]
+        );
+      }
 
-      return $this->enrichBucketWithError(
-        $bucket,
-        $error_message
-      );
+      $result = $this->enrichBucketWithError($bucket, $error_message);
+      if ($e instanceof \DomainException && $e->getCode() === 404) {
+        $result['pricing_http_status'] = 404;
+      }
+      return $result;
     }
   }
 
@@ -1545,7 +1811,6 @@ class RateSheetService {
 
     $datetime = $bucket['datatime'] ?? NULL;
 
-    // Transaction fields
     $transaction_fields = [
       'total_transaction_count',
       'total_full_rate_billable_transaction',
@@ -1565,14 +1830,14 @@ class RateSheetService {
       'carrier_name',
     ];
 
-    // Validate transaction fields are non-negative integers
+    // Transaction counts must be non-negative integers.
     foreach ($transaction_fields as $field) {
       if (!array_key_exists($field, $bucket)) {
         return "Missing required field: {$field}";
       }
 
       if (!is_int($bucket[$field]) || $bucket[$field] < 0) {
-        return "Invalid value for {$field}: must be integer >= 0";
+        return "Invalid value for {$field}: transaction counts must be non-negative integers";
       }
     }
 
@@ -1582,41 +1847,37 @@ class RateSheetService {
       }
     }
 
-    // Validate numeric fields
-    $numeric_fields = [
-      'total_transaction_count',
-      'total_full_rate_billable_transaction',
-      'total_lower_rate_billable_transaction',
-      'total_no_billable_transaction',
-    ];
+    // Validate sum.
+    $sum = $bucket['total_full_rate_billable_transaction']
+      + $bucket['total_lower_rate_billable_transaction']
+      + $bucket['total_no_billable_transaction'];
 
-    foreach ($numeric_fields as $field) {
-      if (!is_numeric($bucket[$field]) || $bucket[$field] < 0) {
-        return "Invalid value for {$field}: must be integer >= 0";
-      }
-    }
-
-    // Validate sum
-    $sum = (int) $bucket['total_full_rate_billable_transaction']
-      + (int) $bucket['total_lower_rate_billable_transaction']
-      + (int) $bucket['total_no_billable_transaction'];
-
-    if ($sum < 0) {
-      return 'Sum of billable transactions must be >= 0';
-    }
-
-    if ($sum !== (int) $bucket['total_transaction_count'] ) {
+    if ($sum !== $bucket['total_transaction_count']) {
       return 'Sum of billable transactions must be equal to the Total Transaction Count';
     }
-
-    $date = \DateTimeImmutable::createFromFormat('Y-m-d\TH:i:s\Z', $datetime, new \DateTimeZone('UTC'));
-    $date_errors = \DateTimeImmutable::getLastErrors();
 
     if (empty($datetime)) {
       return 'Missing or invalid datatime field';
     }
 
-    if($date === FALSE || ($date_errors !== FALSE && ($date_errors['warning_count'] > 0 || $date_errors['error_count'] > 0))) {
+    $date = \DateTimeImmutable::createFromFormat(
+      'Y-m-d\TH:i:s\Z',
+      $datetime,
+      new \DateTimeZone('UTC')
+    );
+
+    $date_errors = \DateTimeImmutable::getLastErrors();
+
+    if (
+      $date === FALSE ||
+      (
+        $date_errors !== FALSE &&
+        (
+          $date_errors['warning_count'] > 0 ||
+          $date_errors['error_count'] > 0
+        )
+      )
+    ) {
       return 'Invalid datatime format: must be ISO 8601 UTC (e.g., 2023-01-01T12:00:00Z)';
     }
 
@@ -1904,6 +2165,7 @@ class RateSheetService {
 
     return [
       'discount_percentage' => $discount_percentage,
+      'unit_price' => (float) $ranges[0]['success_unit_price'],
       'successful_est_revenue_before_discount' => round($total_success_amount_before_discount, 4),
       'discount_amount' => round($total_success_discount, 4),
       'successful_est_revenue' => round($total_success_amount, 4),
@@ -1934,24 +2196,23 @@ class RateSheetService {
    * @return array
    *   Enriched bucket.
    */
-  protected function enrichBucketWithPricing(array $bucket, array $client_data, array $attribute_data, float $markup_percentage, array $calculation): array {
+  protected function enrichBucketWithPricing(array $bucket, array $client_data, array $attribute_data, float $markup_percentage, array $calculation, string $pricing_type): array {
     $bucket['client_type'] = $client_data['type'];
+    $bucket['client_status'] = $client_data['status'] ?? NULL;
     $bucket['attribute'] = $attribute_data['name'];
-    $bucket['pricing_type'] = '';
-    $bucket['success_unit_price'] = $calculation['successful_unit_price'];
-    $bucket['unsuccessful_unit_price'] = $calculation['unsuccessful_unit_price'];
+    // Preserve the supplied pricing type; no domestic/international source is
+    // available in the current rate-sheet configuration.
+    $bucket['pricing_type'] = $pricing_type;
+    $bucket['unit_price'] = (float) ($calculation['unit_price'] ?? 0);
     $bucket['markup_percentage'] = $markup_percentage;
 
-    // Discount information.
-    $bucket['discount_percentage'] = $calculation['discount_percentage'] ?? 0.0;
-    $bucket['discount_price'] = $calculation['discount_amount'] ?? 0.0;
-
+    $bucket['discount_price'] = (float) ($calculation['discount_amount'] ?? 0);
     $bucket['pricing_status'] = 'success';
 
-    $transaction_rows = [];
+    $rows = [];
 
     if ((int) $bucket['total_full_rate_billable_transaction'] > 0) {
-      $transaction_rows[] = [
+      $rows[] = [
         'transaction_type' => 'Successful',
         'total_full_rate_billable_transaction' => (int) $bucket['total_full_rate_billable_transaction'],
         'discount_percentage' => $calculation['discount_percentage'] ?? 0.0,
@@ -1961,14 +2222,21 @@ class RateSheetService {
     }
 
     if ((int) $bucket['total_lower_rate_billable_transaction'] > 0) {
-      $transaction_rows[] = [
+      $rows[] = [
         'transaction_type' => 'UnSuccessful',
         'total_lower_rate_billable_transaction' => (int) $bucket['total_lower_rate_billable_transaction'],
         'est_revenue' => $calculation['unsuccessful_est_revenue'],
       ];
     }
 
-    $bucket['transaction_rows'] = $transaction_rows;
+    if ((int) $bucket['total_no_billable_transaction'] > 0) {
+      $rows[] = [
+        'transaction_type' => 'Other',
+        'total_no_billable_transaction' => (int) $bucket['total_no_billable_transaction'],
+        'est_revenue' => 0.0,
+      ];
+    }
+    $bucket['transaction_rows'] = $rows;
 
     return $bucket;
   }
@@ -2089,6 +2357,10 @@ class RateSheetService {
   /**
    * Logs a failed bucket.
    *
+   * Invalid transaction counts are sanitized before persistence because the
+   * audit log columns are unsigned. Invalid request data must not cause the
+   * audit logging itself to fail.
+   *
    * @param array $bucket
    *   The bucket data.
    * @param string $run_id
@@ -2096,24 +2368,38 @@ class RateSheetService {
    * @param string $error_message
    *   The error message.
    */
-  protected function logFailedBucket(array $bucket, string $run_id, string $error_message): void {
+  protected function logFailedBucket(array $bucket, string $run_id, string $error_message, array $context = []): void {
+    $sanitize_transaction_count = static function ($value): int {
+      return is_int($value) && $value >= 0
+        ? $value
+        : 0;
+    };
+
     $this->database->insert('api_pricing_calculation_log')
       ->fields([
         'run_id' => $run_id,
         'source_bucket_id' => $bucket['source_bucket_id'] ?? '',
         'client_key' => $bucket['client'] ?? '',
-        'client_id' => NULL,
-        'client_type' => NULL,
-        'api_attribute_id' => NULL,
-        'attribute_name' => NULL,
+        'client_id' => $context['client_id'] ?? NULL,
+        'client_type' => $context['client_type'] ?? NULL,
+        'api_attribute_id' => $context['api_attribute_id'] ?? NULL,
+        'attribute_name' => $context['attribute_name'] ?? NULL,
         'endpoint' => $bucket['endpoint'] ?? '',
-        'rate_sheet_id' => NULL,
-        'rate_sheet_item_id' => NULL,
+        'rate_sheet_id' => $context['rate_sheet_id'] ?? NULL,
+        'rate_sheet_item_id' => $context['rate_sheet_item_id'] ?? NULL,
         'bucket_datetime' => NULL,
-        'total_transaction_count' => (int) ($bucket['total_transaction_count'] ?? 0),
-        'total_full_rate_billable_transaction' => (int) ($bucket['total_full_rate_billable_transaction'] ?? 0),
-        'total_lower_rate_billable_transaction' => (int) ($bucket['total_lower_rate_billable_transaction'] ?? 0),
-        'total_no_billable_transaction' => (int) ($bucket['total_no_billable_transaction'] ?? 0),
+        'total_transaction_count' => $sanitize_transaction_count(
+          $bucket['total_transaction_count'] ?? NULL
+        ),
+        'total_full_rate_billable_transaction' => $sanitize_transaction_count(
+          $bucket['total_full_rate_billable_transaction'] ?? NULL
+        ),
+        'total_lower_rate_billable_transaction' => $sanitize_transaction_count(
+          $bucket['total_lower_rate_billable_transaction'] ?? NULL
+        ),
+        'total_no_billable_transaction' => $sanitize_transaction_count(
+          $bucket['total_no_billable_transaction'] ?? NULL
+        ),
         'cumulative_before' => 0,
         'cumulative_after' => 0,
         'successful_unit_price' => NULL,
@@ -2129,73 +2415,6 @@ class RateSheetService {
         'created_date' => $this->time->getRequestTime(),
       ])
       ->execute();
-  }
-
-  /**
-   * Updates the client's selected rate sheets field.
-   *
-   * @param int $client_id
-   *   The Client (group) ID.
-   * @param int $rate_sheet_id
-   *   The Rate Sheet ID.
-   * @param bool $add
-   *   TRUE to add, FALSE to remove.
-   */
-  protected function updateClientSelectedRateSheets(int $client_id, int $rate_sheet_id, bool $add = TRUE) {
-    // Get current value
-    $current_value = $this->database->select('group__field_selected_rate_sheets', 'gfsr')
-      ->fields('gfsr', ['field_selected_rate_sheets_value'])
-      ->condition('entity_id', $client_id)
-      ->execute()
-      ->fetchField();
-
-    $rate_sheets = [];
-    if ($current_value) {
-      $rate_sheets = json_decode($current_value, TRUE) ?: [];
-    }
-
-    if ($add) {
-      $rate_sheets[(string) $rate_sheet_id] = 1;
-    }
-    else {
-      unset($rate_sheets[(string) $rate_sheet_id]);
-    }
-
-    $new_value = json_encode($rate_sheets);
-
-    // Check if record exists
-    $exists = $this->database->select('group__field_selected_rate_sheets', 'gfsr')
-      ->fields('gfsr', ['entity_id'])
-      ->condition('entity_id', $client_id)
-      ->execute()
-      ->fetchField();
-
-    if ($exists) {
-      $this->database->update('group__field_selected_rate_sheets')
-        ->fields(['field_selected_rate_sheets_value' => $new_value])
-        ->condition('entity_id', $client_id)
-        ->execute();
-    }
-    else {
-      // Get the latest revision_id for this group
-      $revision_id = $this->database->select('groups', 'g')
-        ->fields('g', ['revision_id'])
-        ->condition('id', $client_id)
-        ->execute()
-        ->fetchField();
-
-      $this->database->insert('group__field_selected_rate_sheets')
-        ->fields([
-          'bundle' => 'partner',
-          'deleted' => 0,
-          'entity_id' => $client_id,
-          'revision_id' => $revision_id,
-          'langcode' => 'en',
-          'delta' => 0,
-          'field_selected_rate_sheets_value' => $new_value,
-        ])
-        ->execute();
-    }
   }
 
   /**
@@ -2578,10 +2797,28 @@ class RateSheetService {
       throw new \Exception('Missing datatime in bucket');
     }
 
+    // Resolve the Partner group using the client key from the bucket.
+    $client_key = trim((string) ($bucket['client'] ?? ''));
+    if ($client_key === '') {
+      throw new \Exception('Missing client in bucket for analytics partner');
+    }
+
+    $partners = $this->entityTypeManager->getStorage('group')->loadByProperties([
+      'type' => 'partner',
+      'label' => $client_key,
+    ]);
+  
+    if (empty($partners)) {
+      throw new \Exception(sprintf('Partner group not found for client "%s".', $client_key));
+    }
+    $partner = reset($partners);
+    $partner_id = (int) $partner->id();
+
     // Resolve taxonomy terms.
     $carrier_id = $this->resolveAnalyticsTerm('analytics_carrier', $carrier_name);
 
-    $customer_id = $this->resolveAnalyticsTerm('analytics_customer',$client_name);
+    $customer_name = trim((string) ($bucket['customer_name'] ?? ''));
+    $customer_id = $this->resolveAnalyticsTerm('analytics_customer', $customer_name);
 
     $attribute_id = $this->resolveAnalyticsTerm('analytics_attributes',$attribute_name);
 
@@ -2615,6 +2852,9 @@ class RateSheetService {
       'field_est_revenue' => (float) ($calculation['total_est_revenue'] ?? 0),
       'field_attribute' => [
         'target_id' => $attribute_id,
+      ],
+      'field_partner' => [
+        'target_id' => $partner_id,
       ],
       'field_end_customer' => [
         'target_id' => $customer_id,
@@ -2693,6 +2933,10 @@ class RateSheetService {
         'rs',
         'rs.id = crs.rate_sheet_id'
       );
+      $query->leftJoin('group__field_partner_type', 'gfpt', 'gfpt.entity_id = g.id');
+      $query->leftJoin('group__field_partner_status', 'gfstatus', 'gfstatus.entity_id = g.id');
+
+      $query->leftJoin('group__field_pricing_type', 'gfpricing', 'gfpricing.entity_id = g.id');
 
       $query->join(
         'rate_sheet_item',
@@ -2736,7 +2980,9 @@ class RateSheetService {
       $query->addField('rsir', 'success_rate');
       $query->addField('rsir', 'partial_range');
 
-      $query->addField('g', 'type', 'client_type');
+      $query->addField('gfpt', 'field_partner_type_value', 'client_type');
+      $query->addField('gfstatus', 'field_partner_status_value', 'client_status');
+      $query->addField('gfpricing', 'field_pricing_type_value', 'pricing_type');
 
       $query
         ->condition('crs.id', $subquery, 'IN')
@@ -2756,6 +3002,12 @@ class RateSheetService {
           $configuration[$client_name][$endpoint] = [
             'client_id' => (int) $row->id,
             'client_type' => $row->client_type,
+            'client_status' => $row->client_status,
+            'pricing_type' => match ($row->pricing_type) {
+              'domestic_pricing' => 'domestic',
+              'international_pricing' => 'international',
+              default => NULL,
+            },
             'rate_sheet_id' => (int) $row->rate_sheet_id,
             'rate_sheet_item_id' => (int) $row->rate_sheet_item_id,
             'attribute_id' => (int) $row->api_attribute_id,
@@ -2776,6 +3028,59 @@ class RateSheetService {
     }
 
     return $configuration;
+  }
+
+
+  /**
+   * Resolves identifiers for a failed pricing calculation.
+   *
+   * A missing attribute/range may cause the preloaded configuration to be
+   * absent. Resolve the known entities independently for diagnostic logging.
+   */
+  protected function getPricingFailureContext(array $bucket, ?array $configuration = NULL): array {
+    $client_key = (string) ($bucket['client'] ?? '');
+    $endpoint = (string) ($bucket['endpoint'] ?? '');
+
+    $context = [
+      'client_id' => $configuration['client_id'] ?? NULL,
+      'client_type' => $configuration['client_type'] ?? NULL,
+      'api_attribute_id' => $configuration['attribute_id'] ?? NULL,
+      'attribute_name' => $configuration['attribute_name'] ?? NULL,
+      'rate_sheet_id' => $configuration['rate_sheet_id'] ?? NULL,
+      'rate_sheet_item_id' => $configuration['rate_sheet_item_id'] ?? NULL,
+    ];
+
+    if ($context['client_id'] === NULL && $client_key !== '') {
+      $client = $this->resolveClient($client_key);
+      if ($client !== NULL) {
+        $context['client_id'] = $client['id'];
+        $context['client_type'] = $client['type'];
+      }
+    }
+
+    if ($context['api_attribute_id'] === NULL && $endpoint !== '') {
+      $attribute = $this->resolveApiAttribute($endpoint);
+      if ($attribute !== NULL) {
+        $context['api_attribute_id'] = $attribute['id'];
+        $context['attribute_name'] = $attribute['name'];
+      }
+    }
+
+    if ($context['rate_sheet_id'] === NULL && $context['client_id'] !== NULL) {
+      $context['rate_sheet_id'] = $this->getActiveRateSheetForClient((int) $context['client_id']);
+    }
+
+    if ($context['rate_sheet_item_id'] === NULL
+      && $context['rate_sheet_id'] !== NULL
+      && $context['api_attribute_id'] !== NULL) {
+      $item = $this->resolveRateSheetItem(
+        (int) $context['rate_sheet_id'],
+        (int) $context['api_attribute_id']
+      );
+      $context['rate_sheet_item_id'] = $item['id'] ?? NULL;
+    }
+
+    return $context;
   }
 
 }
