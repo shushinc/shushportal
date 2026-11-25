@@ -49,34 +49,6 @@
     </div>
   {% endif %}
 
-  <div
-    class="customer-management-demand-partners"
-    data-customer-demand-partners-container
-  >
-
-    <div class="customer-management-demand-partners-card">
-
-      <button
-        type="button"
-        class="button button--small customer-management-add-demand-partners rate-sheet-add-client"
-        data-customer-add-demand-partners
-      >
-        {{ 'Add Demand Partners'|t }}
-      </button>
-
-      <div
-        class="customer-management-selected-demand-partners"
-        data-customer-selected-demand-partners
-      ></div>
-
-    </div>
-
-  </div>
-
-  {{ form.demand_partners }}
-  {{ form.demand_partners_data }}
-  {{ form.selected_demand_partners_data }}
-
   <div class="customer-management-form-actions">
     {{ form.actions }}
   </div>
@@ -91,9 +63,6 @@
     'client_id',
     'credentials_notice',
     'credential_actions',
-    'demand_partners',
-    'demand_partners_data',
-    'selected_demand_partners_data',
     'actions'
   ) }}
 

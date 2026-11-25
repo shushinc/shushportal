@@ -94,12 +94,6 @@ class CustomerListController extends ControllerBase {
 
     $rows = [];
     foreach ($nodes as $node) {
-      $partners = [];
-      if ($node->hasField('field_demand_partners')) {
-        foreach ($node->get('field_demand_partners')->referencedEntities() as $term) {
-          $partners[] = $term->label();
-        }
-      }
 
       $actions = [
         [
@@ -116,7 +110,6 @@ class CustomerListController extends ControllerBase {
         'contact_name' => $node->hasField('field_contact_name') ? (string) $node->get('field_contact_name')->value : '',
         'contact_email' => $node->hasField('field_contact_email') ? (string) $node->get('field_contact_email')->value : '',
         'client_id' => $node->hasField('field_customer_client_id') ? (string) $node->get('field_customer_client_id')->value : '',
-        'demand_partners' => implode(', ', $partners),
         'actions' => $actions,
       ];
     }

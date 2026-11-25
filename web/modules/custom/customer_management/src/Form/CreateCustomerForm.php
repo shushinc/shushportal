@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\customer_management\Form;
 
-use Drupal\Component\Serialization\Json;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Link;
@@ -68,7 +67,6 @@ final class CreateCustomerForm extends FormBase {
   
     $customer_nid = $node ? $node->id() : 0;
     $is_edit = $node instanceof NodeInterface && $node->bundle() === 'customer';
-    $demand_partner_options = $this->customerManager->getDemandPartnerOptions();
 
     if ($customer_nid > 0) {
       $tempstoreService = \Drupal::service('tempstore.private')->get('customer_management');
@@ -82,38 +80,7 @@ final class CreateCustomerForm extends FormBase {
         ];
       }
     }
-  
-    $selected_partners = $form_state->getValue('demand_partners');
-    if (!is_array($selected_partners)) {
-      $selected_partners = [];
-      if ($is_edit && $node->hasField('field_demand_partners')) {
-        foreach ($node->get('field_demand_partners')->getValue() as $item) {
-          $selected_partners[] = (string) $item['target_id'];
-        }
-      }
-    }
 
-    $selected_partners = array_values(array_map('strval', array_filter($selected_partners, static function ($value): bool {
-      return $value !== '' && $value !== NULL;
-    })));
-
-    $demand_partners_data = [];
-    foreach ($demand_partner_options as $term_id => $label) {
-      $demand_partners_data[] = [
-        'id' => (string) $term_id,
-        'label' => $label,
-      ];
-    }
-
-    $selected_demand_partners = [];
-    foreach ($selected_partners as $term_id) {
-      if (isset($demand_partner_options[$term_id])) {
-        $selected_demand_partners[] = [
-          'id' => (string) $term_id,
-          'label' => $demand_partner_options[$term_id],
-        ];
-      }
-    }
 
     $form['customer_nid'] = [
       '#type' => 'hidden',
@@ -146,30 +113,6 @@ final class CreateCustomerForm extends FormBase {
       '#title' => $this->t('Contact Phone'),
       '#default_value' => $form_state->getValue('contact_phone') ?? ($is_edit && $node->hasField('field_contact_phone') ? (string) $node->get('field_contact_phone')->value : ''),
       '#required' => FALSE,
-    ];
-
-    $form['demand_partners_data'] = [
-      '#type' => 'hidden',
-      '#value' => Json::encode($demand_partners_data),
-      '#attributes' => [
-        'data-customer-demand-partners-data' => '',
-      ],
-    ];
-
-    $form['selected_demand_partners_data'] = [
-      '#type' => 'hidden',
-      '#value' => Json::encode($selected_demand_partners),
-      '#attributes' => [
-        'data-customer-selected-demand-partners-data' => '',
-      ],
-    ];
-
-    $form['demand_partners'] = [
-      '#type' => 'hidden',
-      '#value' => implode(',', $selected_partners),
-      '#attributes' => [
-        'data-customer-demand-partners-input' => '',
-      ],
     ];
 
     if ($is_edit) {
@@ -287,40 +230,13 @@ final class CreateCustomerForm extends FormBase {
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $customer_nid = (int) $form_state->getValue('customer_nid');
 
-    /*
-    * Demand Partners are stored in a single hidden field as a
-    * comma-separated list of taxonomy term IDs.
-    *
-    * Example:
-    *   "12,18,25"
-    *
-    * Convert the value back to a clean array before sending it to the
-    * CustomerManager.
-    */
     $demand_partners_value = $form_state->getValue('demand_partners', '');
-
-    if (is_array($demand_partners_value)) {
-      // Defensive fallback in case the form is rebuilt with an array value.
-      $demand_partner_ids = $demand_partners_value;
-    }
-    else {
-      $demand_partner_ids = explode(',', (string) $demand_partners_value);
-    }
-
-    $demand_partner_ids = array_values(array_unique(array_filter(
-      array_map(
-        static fn ($value): string => trim((string) $value),
-        $demand_partner_ids
-      ),
-      static fn (string $value): bool => $value !== '' && ctype_digit($value)
-    )));
 
     $values = [
       'customer_name' => trim((string) $form_state->getValue('customer_name')),
       'contact_name' => trim((string) $form_state->getValue('contact_name')),
       'contact_email' => trim((string) $form_state->getValue('contact_email')),
       'contact_phone' => trim((string) $form_state->getValue('contact_phone')),
-      'demand_partners' => $demand_partner_ids,
     ];
 
     /*

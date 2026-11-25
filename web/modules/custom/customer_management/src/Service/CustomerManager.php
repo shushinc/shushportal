@@ -64,22 +64,6 @@ class CustomerManager {
     $this->currentUser = $current_user;
   }
 
-  /**
-   * Returns demand partner options.
-   */
-  public function getDemandPartnerOptions(): array {
-    $options = [];
-    $terms = $this->entityTypeManager->getStorage('taxonomy_term')->loadByProperties([
-      'vid' => 'demand_partners',
-    ]);
-
-    foreach ($terms as $term) {
-      $options[$term->id()] = $term->label();
-    }
-
-    asort($options);
-    return $options;
-  }
 
   /**
    * Creates a customer node with generated credentials.
@@ -98,7 +82,6 @@ class CustomerManager {
       'field_contact_phone' => $values['contact_phone'],
       'field_customer_client_id' => $client_id,
       'field_hashed_key' => $hashed_key,
-      'field_demand_partners' => $this->normalizePartnerValues($values['demand_partners'] ?? []),
       'status' => 1,
     ]);
     $node->save();
@@ -140,14 +123,12 @@ class CustomerManager {
       'contact_name' => (string) $node->get('field_contact_name')->value,
       'contact_email' => (string) $node->get('field_contact_email')->value,
       'contact_phone' => (string) $node->get('field_contact_phone')->value,
-      'demand_partners' => array_map('intval', array_column($node->get('field_demand_partners')->getValue(), 'target_id')),
     ];
 
     $node->setTitle($values['customer_name']);
     $node->set('field_contact_name', $values['contact_name']);
     $node->set('field_contact_email', $values['contact_email']);
     $node->set('field_contact_phone', $values['contact_phone']);
-    $node->set('field_demand_partners', $this->normalizePartnerValues($values['demand_partners'] ?? []));
     $node->save();
 
     $after = [
@@ -155,7 +136,6 @@ class CustomerManager {
       'contact_name' => (string) $node->get('field_contact_name')->value,
       'contact_email' => (string) $node->get('field_contact_email')->value,
       'contact_phone' => (string) $node->get('field_contact_phone')->value,
-      'demand_partners' => array_map('intval', array_column($node->get('field_demand_partners')->getValue(), 'target_id')),
     ];
 
     $changed_fields = [];
@@ -251,16 +231,6 @@ class CustomerManager {
     } while (!empty($existing));
 
     return $client_id;
-  }
-
-  /**
-   * Normalizes taxonomy reference values.
-   */
-  protected function normalizePartnerValues(array $partner_ids): array {
-    $partner_ids = array_values(array_filter(array_map('intval', $partner_ids)));
-    return array_map(static function (int $tid): array {
-      return ['target_id' => $tid];
-    }, $partner_ids);
   }
 
 }
