@@ -1,0 +1,12 @@
+name: Customer Management
+type: module
+description: 'Provides a custom customer management UI, generates Client IDs and Hashed Keys, and emails customer credentials.'
+package: Shush
+core_version_requirement: ^10 || ^11
+dependencies:
+  - drupal:node
+  - drupal:taxonomy
+  - drupal:user
+  - drupal:field
+  - drupal:text
+  - drupal:options

@@ -1,0 +1,69 @@
+<div class="customer-management-form">
+
+  <div class="customer-management-form-grid">
+
+    <div class="customer-management-form-field">
+      {{ form.customer_name }}
+    </div>
+
+    <div class="customer-management-form-field">
+      {{ form.contact_name }}
+    </div>
+
+    <div class="customer-management-form-field">
+      {{ form.contact_email }}
+    </div>
+
+    <div class="customer-management-form-field">
+      {{ form.contact_phone }}
+    </div>
+
+  </div>
+
+  {% if is_edit and form.customer_client_id is defined %}
+    <div class="customer-management-form-grid customer-management-credentials-section">
+
+      <div class="customer-management-form-field">
+        {{ form.customer_client_id }}
+      </div>
+
+      {% if form.hashed_key is defined %}
+        <div class="customer-management-form-field customer-management-hashed-key-field">
+          {{ form.hashed_key }}
+        </div>
+      {% endif %}
+
+    </div>
+  {% endif %}
+
+  {% if form.client_id is defined %}
+    <div class="customer-management-form-grid customer-management-credentials-section">
+      <div class="customer-management-form-field">
+        {{ form.client_id }}
+      </div>
+    </div>
+
+    <div class="customer-management-credentials-actions">
+      {{ form.credentials_notice }}
+      {{ form.credential_actions }}
+    </div>
+  {% endif %}
+
+  <div class="customer-management-form-actions">
+    {{ form.actions }}
+  </div>
+
+  {{ form|without(
+    'customer_name',
+    'contact_name',
+    'contact_email',
+    'contact_phone',
+    'customer_client_id',
+    'hashed_key',
+    'client_id',
+    'credentials_notice',
+    'credential_actions',
+    'actions'
+  ) }}
+
+</div>

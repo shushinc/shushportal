@@ -1,0 +1,93 @@
+.customer-management-form {
+  width: 100%;
+}
+
+.customer-management-form-title {
+  margin-bottom: 1.5rem;
+}
+
+/*
+ * Main form fields.
+ *
+ * Same visual organization used by the Rate Sheet form:
+ * three fields on the first row.
+ */
+.customer-management-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem;
+  margin-bottom: 3rem;
+}
+
+.customer-management-form-field {
+  min-width: 0;
+}
+
+.customer-management-form-field .form-item {
+  margin: 0;
+}
+
+.customer-management-form-field label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.customer-management-form-field input,
+.customer-management-form-field select {
+  width: 100%;
+}
+
+/*
+ * Hashed key.
+ */
+.customer-management-hashed-key-field .form-item {
+  margin-bottom: 0.5rem;
+}
+
+.hashed-key-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.hashed-key-toggle,
+.hashed-key-reset {
+  margin: 0;
+}
+
+/*
+ * Actions.
+ */
+.customer-management-form-actions {
+  margin-top: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.customer-management-action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  text-decoration: none;
+}
+
+.customer-management-back-link {
+  display: inline-flex;
+}
+
+@media (max-width: 900px) {
+  .customer-management-form-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+}
+
+.customer-management-create-customer-form {
+  margin-top: 2rem;
+
+}

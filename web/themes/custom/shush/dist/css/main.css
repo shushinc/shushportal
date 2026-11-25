@@ -1392,6 +1392,7 @@ table tr td .key-inactive p {
 }
 table tr td .edit-operation {
   position: relative;
+  text-align: center;
 }
 table tr td .edit-operation::before {
   content: "";
@@ -2856,4 +2857,8 @@ body.create-client #edit-actions .form-submit:hover, body.apps-create-from #edit
 }
 .client-related-rate-sheets {
 
+}
+
+.d-inline {
+  display: inline!important;
 }
