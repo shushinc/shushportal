@@ -171,7 +171,7 @@ final class CreateCustomerForm extends FormBase {
       '#value' => $is_edit ? $this->t('Save Customer') : $this->t('Create Customer'),
     ];
 
-    $form['actions']['cancel'] = Link::fromTextAndUrl($this->t('Back to customers'), Url::fromRoute('customer_management.list_customer'))->toRenderable();
+    $form['actions']['cancel'] = Link::fromTextAndUrl($this->t('Cancel'), Url::fromRoute('customer_management.list_customer'))->toRenderable();
     $form['actions']['cancel']['#attributes']['class'] = [
       'button',
       'button--small',

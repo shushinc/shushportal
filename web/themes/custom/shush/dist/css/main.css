@@ -2862,3 +2862,15 @@ body.create-client #edit-actions .form-submit:hover, body.apps-create-from #edit
 .d-inline {
   display: inline!important;
 }
+
+/* body.client-customers .ui-widget.ui-widget-content {
+  position: fixed !important;
+  top: 0 !important;
+  right: 0 !important;
+  left: auto !important;
+  bottom: 0 !important;
+  width: 480px !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+} */

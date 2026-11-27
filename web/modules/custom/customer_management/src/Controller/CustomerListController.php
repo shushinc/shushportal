@@ -67,6 +67,7 @@ class CustomerListController extends ControllerBase {
     $request = $this->requestStack->getCurrentRequest();
     $search_name = trim((string) $request->query->get('customer_name', ''));
     $search_email = trim((string) $request->query->get('contact_email', ''));
+    $search = trim((string) $request->query->get('q', ''));
     $limit = 20;
 
     $storage = $this->entityTypeManager->getStorage('node');
@@ -83,6 +84,15 @@ class CustomerListController extends ControllerBase {
       $query->condition('field_contact_email.value', '%' . $search_email . '%', 'LIKE');
     }
 
+    if ($search !== '') {
+      $conditions = $query->orConditionGroup()
+        ->condition('title', $search, 'CONTAINS')
+        ->condition('field_contact_name.value', $search, 'CONTAINS')
+        ->condition('field_contact_email.value', $search, 'CONTAINS')
+        ->condition('field_customer_client_id.value', $search, 'CONTAINS');
+      $query->condition($conditions);
+    }
+
     $count_query = clone $query;
     $total = (int) $count_query->count()->execute();
 
@@ -95,18 +105,27 @@ class CustomerListController extends ControllerBase {
     $rows = [];
     foreach ($nodes as $node) {
 
-      $actions = [
-        [
-          'title' => $this->t('Edit'),
-          'url' => Url::fromRoute('customer_management.edit_customer', ['node' => $node->id()])->toString(),
-          'class' => 'customer-action-edit',
-          'ajax' => FALSE,
-          'disabled' => FALSE,
-        ],
-      ];
+      $actions = [];
+      $view_url = Url::fromRoute('entity.node.canonical', ['node' => $node->id()]);
+      foreach ([
+        'edit_customer' => $this->t('Edit customer'),
+        'resend_credentials' => $this->t('Email credentials to contact'),
+        'reset_key' => $this->t('Rotate secret key…'),
+      ] as $route => $title) {
+        $url = Url::fromRoute('customer_management.' . $route, ['node' => $node->id()]);
+        if ($url->access($this->currentUser())) {
+          $actions[] = [
+            'title' => $title,
+            'url' => $url->toString(),
+            'ajax' => $route !== 'edit_customer',
+            'class' => $route === 'reset_key' ? 'cm-danger' : '',
+          ];
+        }
+      }
 
       $rows[] = [
         'name' => $node->label(),
+        'view_url' => $view_url->access($this->currentUser()) ? $view_url->toString() : NULL,
         'contact_name' => $node->hasField('field_contact_name') ? (string) $node->get('field_contact_name')->value : '',
         'contact_email' => $node->hasField('field_contact_email') ? (string) $node->get('field_contact_email')->value : '',
         'client_id' => $node->hasField('field_customer_client_id') ? (string) $node->get('field_customer_client_id')->value : '',
@@ -115,13 +134,15 @@ class CustomerListController extends ControllerBase {
     }
 
     $data = [
-      'link' => Link::fromTextAndUrl($this->t('Add Customer'), Url::fromRoute('customer_management.add_customer'))->toRenderable(),
+      'link' => $this->currentUser()->hasPermission('create customer') ? Link::fromTextAndUrl($this->t('Add customer'), Url::fromRoute('customer_management.add_customer'))->toRenderable() : NULL,
       'search' => [
+        'q' => $search,
         'customer_name' => $search_name,
         'contact_email' => $search_email,
         'action' => Url::fromRoute('customer_management.list_customer')->toString(),
       ],
       'final' => $rows,
+      'total' => $total,
       'pager' => [
         '#type' => 'pager',
       ],
