@@ -99,3 +99,36 @@ body.client-customers .ui-dialog.cm-create-drawer {
   border: 1px solid #d0d5dd !important;
   box-shadow: none;
 }
+
+/* AJAX validation inside the create customer drawer. */
+.cm-create-drawer .cm-drawer-error-summary {
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  color: #b42318;
+  background: #fff4f3;
+  border: 1px solid #fecdca;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.cm-create-drawer .form-item--error input,
+.cm-create-drawer input.error,
+.cm-create-drawer [aria-invalid="true"] {
+  border: 1px solid #f04438 !important;
+  box-shadow: 0 0 0 2px #fee4e2;
+}
+.cm-create-drawer .form-item--error-message,
+.cm-create-drawer .form-item--error-message strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #b42318;
+  font-weight: 400;
+}
+
+.cm-create-drawer .cm-field-error {
+  margin-top: 6px;
+  color: #b42318;
+  font-size: 12px;
+  line-height: 1.4;
+}

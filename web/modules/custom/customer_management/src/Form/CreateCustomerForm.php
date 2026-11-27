@@ -6,6 +6,10 @@ namespace Drupal\customer_management\Form;
 
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Ajax\AjaxResponse;
+use Drupal\Core\Ajax\ReplaceCommand;
+use Drupal\Core\Ajax\CloseDialogCommand;
+use Drupal\Core\Ajax\RedirectCommand;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
 use Drupal\customer_management\Service\CustomerHistoryService;
@@ -66,6 +70,10 @@ final class CreateCustomerForm extends FormBase {
   public function buildForm(array $form, FormStateInterface $form_state, $node = NULL): array {
   
     $customer_nid = $node ? $node->id() : 0;
+    $is_drawer = !$customer_nid && ($this->getRequest()->query->has('customer_drawer') || (bool) $form_state->get('customer_drawer'));
+    if ($is_drawer) {
+      $form_state->set('customer_drawer', TRUE);
+    }
     $is_edit = $node instanceof NodeInterface && $node->bundle() === 'customer';
 
     if ($customer_nid > 0) {
@@ -104,13 +112,18 @@ final class CreateCustomerForm extends FormBase {
     $form['contact_email'] = [
       '#type' => 'email',
       '#title' => $this->t('Contact Email'),
+      '#maxlength' => 254,
+      '#attributes' => ['autocomplete' => 'email'],
       '#default_value' => $form_state->getValue('contact_email') ?? ($is_edit && $node->hasField('field_contact_email') ? (string) $node->get('field_contact_email')->value : ''),
       '#required' => TRUE,
     ];
 
     $form['contact_phone'] = [
-      '#type' => 'textfield',
+      '#type' => 'tel',
       '#title' => $this->t('Contact Phone'),
+      '#maxlength' => 40,
+      '#attributes' => ['autocomplete' => 'tel'],
+      '#description' => $this->t('Optional. Enter 7 to 15 digits, with an optional country code, spaces, parentheses or hyphens.'),
       '#default_value' => $form_state->getValue('contact_phone') ?? ($is_edit && $node->hasField('field_contact_phone') ? (string) $node->get('field_contact_phone')->value : ''),
       '#required' => FALSE,
     ];
@@ -171,13 +184,35 @@ final class CreateCustomerForm extends FormBase {
       '#value' => $is_edit ? $this->t('Save Customer') : $this->t('Create Customer'),
     ];
 
-    $form['actions']['cancel'] = Link::fromTextAndUrl($this->t('Cancel'), Url::fromRoute('customer_management.list_customer'))->toRenderable();
-    $form['actions']['cancel']['#attributes']['class'] = [
-      'button',
-      'button--small',
-      'customer-management-action-button',
-      'customer-management-action-button--back',
-    ];
+    // Drupal's modal GET does not automatically make Form API submissions
+    // AJAX requests. Keep the normal form submission when accessed directly.
+    if ($is_drawer) {
+      $form['#prefix'] = '<div id="customer-create-drawer-form">';
+      $form['#suffix'] = '</div>';
+
+      $form['actions']['submit']['#ajax'] = [
+        'callback' => '::ajaxSubmitCustomer',
+        'wrapper' => 'customer-create-drawer-form',
+        'progress' => ['type' => 'throbber'],
+      ];
+    }
+
+     if ($is_drawer) {
+      $form['actions']['cancel'] = [
+        '#type' => 'button',
+        '#value' => $this->t('Cancel'),
+        '#attributes' => ['class' => ['dialog-cancel']],
+      ];
+    }
+    else {
+      $form['actions']['cancel'] = Link::fromTextAndUrl($this->t('Cancel'), Url::fromRoute('customer_management.list_customer'))->toRenderable();
+      $form['actions']['cancel']['#attributes']['class'] = [
+        'button',
+        'button--small',
+        'customer-management-action-button',
+        'customer-management-action-button--back',
+      ];
+    }
 
     if (!$is_edit) {
       $created_credentials = $form_state->get('created_credentials');
@@ -219,8 +254,16 @@ final class CreateCustomerForm extends FormBase {
       $form_state->setErrorByName('contact_name', $this->t('Contact name is required.'));
     }
 
-    if ($contact_email === '' || !filter_var($contact_email, FILTER_VALIDATE_EMAIL)) {
+    if ($contact_email === '' || strlen($contact_email) > 254 || !filter_var($contact_email, FILTER_VALIDATE_EMAIL)) {
       $form_state->setErrorByName('contact_email', $this->t('Please enter a valid contact email.'));
+    }
+
+    $phone = trim((string) $form_state->getValue('contact_phone'));
+    if ($phone !== '') {
+      $digits = preg_replace('/[^0-9]/', '', $phone);
+      if (strlen($phone) > 40 || !preg_match('/^\+?[0-9(][0-9() .-]*[0-9)]$/D', $phone) || strlen($digits) < 7 || strlen($digits) > 15) {
+        $form_state->setErrorByName('contact_phone', $this->t('Please enter a valid phone number containing 7 to 15 digits.'));
+      }
     }
   }
 
@@ -229,8 +272,6 @@ final class CreateCustomerForm extends FormBase {
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $customer_nid = (int) $form_state->getValue('customer_nid');
-
-    $demand_partners_value = $form_state->getValue('demand_partners', '');
 
     $values = [
       'customer_name' => trim((string) $form_state->getValue('customer_name')),
@@ -242,9 +283,6 @@ final class CreateCustomerForm extends FormBase {
     /*
     * Update existing customer.
     */
-  
-    // Stores the new customer credentials for display after redirecting to the edit page.
-    $new_customer_credentials = NULL;
 
     if ($customer_nid > 0) {
   
@@ -292,6 +330,11 @@ final class CreateCustomerForm extends FormBase {
       )
     );
 
+    if ($form_state->get('customer_drawer')) {
+      $form_state->set('customer_created_nid', (int) $customer->id());
+      return;
+    }
+
     $form_state->setRedirect(
       'customer_management.edit_customer',
       [
@@ -299,5 +342,110 @@ final class CreateCustomerForm extends FormBase {
       ]
     );
   }
+
+  /**
+   * Re-renders validation failures in the existing right-side dialog.
+   */
+  public function ajaxSubmitCustomer(array &$form, FormStateInterface $form_state): AjaxResponse {
+    $response = new AjaxResponse();
+
+    if ($form_state->hasAnyErrors()) {
+      $errors = $form_state->getErrors();
+
+      // Build inline validation messages.
+      $form = $this->buildDrawerValidationErrors($form, $errors);
+
+      // Remove validation messages already handled by the drawer.
+      $this->messenger()->deleteByType('error');
+
+      $response->addCommand(
+        new ReplaceCommand('#customer-create-drawer-form', $form)
+      );
+
+      return $response;
+    }
+
+    $nid = $form_state->get('customer_created_nid');
+    if ($nid) {
+      // Keep the existing one-time credentials flow on the edit page.
+      // The temporary credentials remain in private tempstore until opened.
+      $response->addCommand(new CloseDialogCommand());
+      return $response;
+    }
+
+    $response->addCommand(new ReplaceCommand('#customer-create-drawer-form', $form));
+    return $response;
+  }
+
+  /**
+ * Builds inline validation errors for the customer drawer.
+ *
+ * @param array $form
+ *   The customer form render array.
+ * @param array $errors
+ *   The validation errors keyed by form element name.
+ *
+ * @return array
+ *   The updated form render array.
+ */
+private function buildDrawerValidationErrors(
+  array $form,
+  array $errors,
+): array {
+  if (empty($errors)) {
+    return $form;
+  }
+
+  $form['drawer_errors'] = [
+    '#type' => 'container',
+    '#weight' => -100,
+    '#attributes' => [
+      'class' => ['cm-drawer-error-summary'],
+      'role' => 'alert',
+    ],
+    'message' => [
+      '#markup' => $this->t(
+        'Fix the highlighted fields to continue.'
+      ),
+    ],
+  ];
+
+  $fields = [
+    'customer_name',
+    'contact_name',
+    'contact_email',
+    'contact_phone',
+  ];
+
+  foreach ($fields as $field_name) {
+    if (!isset($errors[$field_name], $form[$field_name])) {
+      continue;
+    }
+
+    $error_id = 'cm-' . str_replace('_', '-', $field_name) . '-error';
+
+    $form[$field_name]['#attributes']['aria-invalid'] = 'true';
+    $form[$field_name]['#attributes']['class'][] = 'cm-invalid-input';
+
+    $described_by = $form[$field_name]['#attributes']['aria-describedby'] ?? '';
+
+    $form[$field_name]['#attributes']['aria-describedby'] = trim(
+      $described_by . ' ' . $error_id
+    );
+
+    $form[$field_name . '_error'] = [
+      '#type' => 'container',
+      '#attributes' => [
+        'id' => $error_id,
+        'class' => ['cm-field-error'],
+      ],
+      'message' => [
+        '#plain_text' => (string) $errors[$field_name],
+      ],
+    ];
+  }
+
+  return $form;
+}
 
 }

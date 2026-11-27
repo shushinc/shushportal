@@ -134,7 +134,12 @@ class CustomerListController extends ControllerBase {
     }
 
     $data = [
-      'link' => $this->currentUser()->hasPermission('create customer') ? Link::fromTextAndUrl($this->t('Add customer'), Url::fromRoute('customer_management.add_customer'))->toRenderable() : NULL,
+      'link' => $this->currentUser()->hasPermission('create customer') ? Link::fromTextAndUrl($this->t('Add customer'), 
+        Url::fromRoute('customer_management.add_customer', [], [
+        'query' => [
+          'customer_drawer' => 1,
+        ],
+      ]))->toRenderable() : NULL,
       'search' => [
         'q' => $search,
         'customer_name' => $search_name,
