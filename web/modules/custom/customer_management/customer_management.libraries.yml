@@ -11,7 +11,9 @@ customer-management:
   css:
     theme:
       css/customer-management-list.css: {}
-  js: {}
+      css/customer-live-search.css: {}
+  js:
+    js/customer-live-search.js: {}
   dependencies:
     - customer_management/drawer-loading
     - core/drupal

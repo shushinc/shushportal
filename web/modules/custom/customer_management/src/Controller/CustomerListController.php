@@ -3,10 +3,8 @@
 namespace Drupal\customer_management\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
-// use Drupal\Core\Entity\EntityTypeManagerInterface;
-// use Drupal\Core\Link;
-// use Drupal\Core\Pager\PagerManagerInterface;
-// use Drupal\Core\Url;
+use Drupal\Core\Render\RendererInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Drupal\customer_management\Service\CustomerListBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 // use Symfony\Component\HttpFoundation\RequestStack;
@@ -16,55 +14,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  */
 class CustomerListController extends ControllerBase {
 
-  // /**
-  //  * The entity type manager.
-  //  *
-  //  * @var \Drupal\Core\Entity\EntityTypeManagerInterface
-  //  */
-  // protected $entityTypeManager;
-
-  // /**
-  //  * The pager manager.
-  //  *
-  //  * @var \Drupal\Core\Pager\PagerManagerInterface
-  //  */
-  // protected $pagerManager;
-
-  // /**
-  //  * The request stack.
-  //  *
-  //  * @var \Symfony\Component\HttpFoundation\RequestStack
-  //  */
-  // protected $requestStack;
-
-  // /**
-  //  * Constructs the controller.
-  //  */
-  // public function __construct(
-  //   EntityTypeManagerInterface $entity_type_manager,
-  //   PagerManagerInterface $pager_manager,
-  //   RequestStack $request_stack
-  // ) {
-  //   $this->entityTypeManager = $entity_type_manager;
-  //   $this->pagerManager = $pager_manager;
-  //   $this->requestStack = $request_stack;
-  // }
-
-  // /**
-  //  * {@inheritdoc}
-  //  */
-  // public static function create(ContainerInterface $container) {
-  //   return new static(
-  //     $container->get('entity_type.manager'),
-  //     $container->get('pager.manager'),
-  //     $container->get('request_stack')
-  //   );
-  // }
-
-  public function __construct(protected CustomerListBuilder $listBuilder) {}
+  public function __construct(protected CustomerListBuilder $listBuilder, protected RendererInterface $renderer) {}
 
   public static function create(ContainerInterface $container) {
-     return new static($container->get('customer_management.list_builder'));
+    return new static($container->get('customer_management.list_builder'), $container->get('renderer'));
   }
 
   /**
@@ -72,6 +25,15 @@ class CustomerListController extends ControllerBase {
    */
   public function list(): array {
     return $this->listBuilder->build();
+  }
+
+  /**
+   * Returns the existing list markup for live search.
+   */
+  public function search(): JsonResponse {
+    $build = $this->listBuilder->build();
+    $html = (string) $this->renderer->renderRoot($build);
+    return new JsonResponse(['html' => $html], 200, ['Cache-Control' => 'private, no-store']);
   }
 
 }

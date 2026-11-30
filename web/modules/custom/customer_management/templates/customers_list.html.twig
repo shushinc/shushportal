@@ -7,14 +7,16 @@
         <h2>{{ 'Customers'|t }}</h2>
         <p>{{ '@count customers'|t({'@count': content.total}) }}</p>
       </div>
-      {% if content.link %}{{ content.link|merge({'#attributes': {'class': ['cm-add', 'use-ajax'], 'href': path('customer_management.add_customer', {}, {'query': {'customer_drawer': 1}}), 'data-dialog-type': 'modal', 'data-dialog-options': '{"width":480,"dialogClass":"cm-create-drawer","resizable":false,"draggable":false}'}}) }}{% endif %}
+      {% if content.link %}{{ content.link|merge({'#attributes': {'class': ['cm-add', 'use-ajax'], 'data-dialog-type': 'modal', 'data-dialog-options': '{"width":480,"dialogClass":"cm-create-drawer","resizable":false,"draggable":false}'}}) }}{% endif %}
     </div>
-    <form method="get" action="{{ content.search.action }}" class="cm-search">
+    <form method="get" action="{{ content.search.action }}" class="cm-search" data-search-url="{{ content.search.ajax_action }}">
       <label class="visually-hidden" for="customer-search">{{ 'Search customers'|t }}</label>
-      <input id="customer-search" type="search" name="q" value="{{ content.search.q }}" placeholder="{{ 'Search by customer, contact, email or client ID'|t }}" />
+      <div class="cm-search-input"><input id="customer-search" type="search" name="q" value="{{ content.search.q }}" placeholder="{{ 'Search by customer, contact, email or client ID'|t }}" /><span class="cm-search-spinner" aria-hidden="true"></span></div>
       <button type="submit">{{ 'Search'|t }}</button>
-      {% if content.search.q %}<a href="{{ content.search.action }}">{{ 'Reset'|t }}</a>{% endif %}
+      <a class="cm-search-reset" href="{{ content.search.action }}" aria-label="{{ 'Clear search'|t }}">{{ 'Reset'|t }}</a>
     </form>
+    <p class="cm-search-status visually-hidden" role="status"></p>
+    <div class="cm-search-results">
     <div class="cm-table-wrap">
       <table class="cm-table">
         <thead><tr><th scope="col">{{ 'Customer'|t }}</th><th scope="col">{{ 'Contact'|t }}</th><th scope="col">{{ 'Client ID'|t }}</th><th scope="col">{{ 'Actions'|t }}</th></tr></thead>
@@ -45,5 +47,6 @@
       </table>
     </div>
     {{ content.pager }}
+    </div>
   </section>
 </div>

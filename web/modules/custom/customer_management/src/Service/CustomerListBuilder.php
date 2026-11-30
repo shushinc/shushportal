@@ -142,6 +142,7 @@ class CustomerListBuilder {
         'customer_name' => $search_name,
         'contact_email' => $search_email,
         'action' => Url::fromRoute('customer_management.list_customer')->toString(),
+        'ajax_action' => Url::fromRoute('customer_management.search_customer')->toString(),
       ],
       'final' => $rows,
       'total' => $total,

@@ -73,3 +73,13 @@ customer_management.reset_key:
       node:
         type: entity:node
     no_cache: true
+
+customer_management.search_customer:
+  path: '/client/customers/search'
+  defaults:
+    _controller: '\Drupal\customer_management\Controller\CustomerListController::search'
+  requirements:
+    _permission: 'access customer management'
+  methods: [GET]
+  options:
+    no_cache: true
