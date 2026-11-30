@@ -8,8 +8,11 @@
 
       once('cm-view-customer', panels).forEach((panel) => {
         const dialog = panel.closest('.ui-dialog-content');
-        panel.querySelector('.cm-view-close')?.addEventListener('click', () => {
+        // Resolve the dialog at click time, after Drupal has opened it.
+        panel.querySelector('.cm-view-close')?.addEventListener('click', (event) => {
+          const dialog = event.currentTarget.closest('.ui-dialog-content');
           if (dialog) {
+            event.stopPropagation();
             Drupal.dialog(dialog).close();
           }
         });

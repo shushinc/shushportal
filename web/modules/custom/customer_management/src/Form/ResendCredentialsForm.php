@@ -3,6 +3,11 @@
 namespace Drupal\customer_management\Form;
 
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Ajax\AjaxResponse;
+use Drupal\Core\Ajax\CloseDialogCommand;
+use Drupal\Core\Ajax\ReplaceCommand;
+use Drupal\Core\Ajax\HtmlCommand;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Drupal\Core\Form\ConfirmFormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
@@ -52,8 +57,25 @@ class ResendCredentialsForm extends ConfirmFormBase {
     if ($node instanceof NodeInterface && $node->bundle() === 'customer') {
       $this->node = $node;
     }
+    else {
+      throw new NotFoundHttpException();
+    }
 
-    return parent::buildForm($form, $form_state);
+    $form = parent::buildForm($form, $form_state);
+    if ($this->getRequest()->query->has('customer_drawer') || $form_state->get('customer_drawer')) {
+      $form_state->set('customer_drawer', TRUE);
+      $form['#prefix'] = '<div id="cm-credential-action-form">';
+      $form['#suffix'] = '</div>';
+      $form['actions']['submit']['#ajax'] = [
+        'callback' => '::ajaxConfirm',
+        'event' => 'click',
+        'progress' => ['type' => 'throbber'],
+        'wrapper' => 'cm-credential-action-form',
+      ];
+      $form['actions']['cancel']['#attributes']['class'][] = 'dialog-cancel';
+      $form['#attached']['library'][] = 'core/drupal.dialog.ajax';
+    }
+    return $form;
   }
 
   /**
@@ -82,7 +104,7 @@ class ResendCredentialsForm extends ConfirmFormBase {
    * {@inheritdoc}
    */
   public function getConfirmText() {
-    return $this->t('Resend credentials');
+    return $this->t('Email credentials');
   }
 
   /**
@@ -100,6 +122,10 @@ class ResendCredentialsForm extends ConfirmFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state) {
     if ($this->node) {
       $this->customerManager->resendCredentials((int) $this->node->id());
+      if ($form_state->get('customer_drawer')) {
+        $form_state->set('credential_action_complete', TRUE);
+        return;
+      }
       $this->messenger()->addStatus($this->t('The customer credentials have been emailed to the contact.'));
       $form_state->setRedirect('customer_management.edit_customer', [
         'node' => $this->node->id(),
@@ -108,6 +134,20 @@ class ResendCredentialsForm extends ConfirmFormBase {
     }
 
     $form_state->setRedirect('customer_management.list_customer');
+  }
+
+  /**
+   * Completes the confirmation without navigating away from the list.
+   */
+  public function ajaxConfirm(array &$form, FormStateInterface $form_state): AjaxResponse {
+    $response = new AjaxResponse();
+    if (!$form_state->get('credential_action_complete')) {
+      $response->addCommand(new ReplaceCommand('#cm-credential-action-form', $form));
+      return $response;
+    }
+    $response->addCommand(new CloseDialogCommand());
+    $response->addCommand(new HtmlCommand('#cm-credential-feedback', ['#plain_text' => $this->t('The credentials email was requested.')]));
+    return $response;
   }
 
 }

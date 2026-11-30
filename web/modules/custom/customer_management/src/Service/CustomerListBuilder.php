@@ -113,13 +113,13 @@ class CustomerListBuilder {
         'resend_credentials' => $this->t('Email credentials to contact'),
         'reset_key' => $this->t('Rotate secret key…'),
       ] as $route => $title) {
-        $url = Url::fromRoute('customer_management.' . $route, ['node' => $node->id()], $route === 'edit_customer' ? ['query' => ['customer_drawer' => 1] + $drawer_query] : []);
+        $url = Url::fromRoute('customer_management.' . $route, ['node' => $node->id()], ['query' => ['customer_drawer' => 1] + $drawer_query]);
         if ($url->access($this->account)) {
           $actions[] = [
             'title' => $title,
             'url' => $url->toString(),
             'ajax' => TRUE,
-            'drawer' => $route === 'edit_customer',
+            'drawer' => TRUE,
             'class' => $route === 'reset_key' ? 'cm-danger' : '',
           ];
         }

@@ -162,14 +162,14 @@ final class CreateCustomerForm extends FormBase {
       if ($this->currentUser()->hasPermission('resend customer credentials')) {
         $form['credential_actions']['resend'] = [
           '#type' => 'markup',
-          '#markup' => '<a class="button button--small customer-management-action-button rate-sheet-add-client use-ajax" data-dialog-type="modal" data-dialog-options=\'{"width":600}\' href="' . Url::fromRoute('customer_management.resend_credentials', ['node' => $node->id()])->toString() . '">' . $this->t('Resend credentials') . '</a>',
+          '#markup' => '<a class="button button--small customer-management-action-button rate-sheet-add-client use-ajax" data-dialog-type="modal" data-dialog-options=\'{"width":600}\' href="' . Url::fromRoute('customer_management.resend_credentials', ['node' => $node->id()], $is_drawer ? ['query' => ['customer_drawer' => 1]] : [])->toString() . '">' . $this->t('Resend credentials') . '</a>',
         ];
       }
 
       if ($this->currentUser()->hasPermission('reset customer hashed key')) {
         $form['credential_actions']['reset'] = [
           '#type' => 'markup',
-          '#markup' => '<a class="button button--small customer-management-action-button rate-sheet-add-client use-ajax" data-dialog-type="modal" data-dialog-options=\'{"width":600}\' href="' . Url::fromRoute('customer_management.reset_key', ['node' => $node->id()])->toString() . '">' . $this->t('Reset') . '</a>',
+          '#markup' => '<a class="button button--small customer-management-action-button rate-sheet-add-client use-ajax" data-dialog-type="modal" data-dialog-options=\'{"width":600}\' href="' . Url::fromRoute('customer_management.reset_key', ['node' => $node->id()], $is_drawer ? ['query' => ['customer_drawer' => 1]] : [])->toString() . '">' . $this->t('Reset') . '</a>',
         ];
       }
 

@@ -1,5 +1,6 @@
 {{ attach_library('customer_management/customer-management') }}
 <div id="customer-management-grid">
+  <div id="cm-credential-feedback" role="status" aria-live="polite"></div>
   <section class="cm-list" aria-label="{{ 'Customers'|t }}">
     <div class="cm-header">
       <div><div class="cm-breadcrumb">{{ 'Client / Customers'|t }}</div>
@@ -30,7 +31,7 @@
                   <summary aria-label="{{ 'Actions for @name'|t({'@name': customer.name}) }}">&#8943;</summary>
                   <div class="cm-menu-items">
                   {% for action in customer.actions %}
-                    <a href="{{ action.url }}" class="{{ action.class }}{% if action.ajax %} use-ajax{% endif %}"{% if action.ajax %} data-dialog-type="modal" data-dialog-options='{% if action.drawer %}{"width":480,"dialogClass":"cm-create-drawer cm-edit-drawer","resizable":false,"draggable":false}{% else %}{"width":600}{% endif %}'{% endif %}>{{ action.title }}</a>
+                    <a href="{{ action.url }}" class="{{ action.class }}{% if action.ajax %} use-ajax{% endif %}"{% if action.ajax %} data-dialog-type="modal" data-dialog-options='{"width":480,"dialogClass":"cm-create-drawer cm-credential-action-drawer","resizable":false,"draggable":false}'{% endif %}>{{ action.title }}</a>
                   {% endfor %}
                   </div>
                 </details>
