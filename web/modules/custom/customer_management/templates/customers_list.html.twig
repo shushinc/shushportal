@@ -24,13 +24,13 @@
             <td>{{ customer.contact_name }}<span class="cm-email">{{ customer.contact_email }}</span></td>
             <td><code>{{ customer.client_id }}</code></td>
             <td><div class="cm-actions">
-              {% if customer.view_url %}<a class="cm-view" href="{{ customer.view_url }}">{{ 'View'|t }}</a>{% endif %}
+              {% if customer.view_url %}<a class="cm-view use-ajax" href="{{ customer.view_url }}" data-dialog-type="modal" data-dialog-options='{"width":480,"dialogClass":"cm-create-drawer cm-view-drawer","resizable":false,"draggable":false}'>{{ 'View'|t }}</a>{% endif %}
               {% if customer.actions %}
                 <details class="cm-menu">
                   <summary aria-label="{{ 'Actions for @name'|t({'@name': customer.name}) }}">&#8943;</summary>
                   <div class="cm-menu-items">
                   {% for action in customer.actions %}
-                    <a href="{{ action.url }}" class="{{ action.class }}{% if action.ajax %} use-ajax{% endif %}"{% if action.ajax %} data-dialog-type="modal" data-dialog-options='{"width":600}'{% endif %}>{{ action.title }}</a>
+                    <a href="{{ action.url }}" class="{{ action.class }}{% if action.ajax %} use-ajax{% endif %}"{% if action.ajax %} data-dialog-type="modal" data-dialog-options='{% if action.drawer %}{"width":480,"dialogClass":"cm-create-drawer cm-edit-drawer","resizable":false,"draggable":false}{% else %}{"width":600}{% endif %}'{% endif %}>{{ action.title }}</a>
                   {% endfor %}
                   </div>
                 </details>

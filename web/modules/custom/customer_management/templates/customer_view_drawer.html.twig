@@ -1,0 +1,22 @@
+<section class="cm-view-customer" aria-label="{{ 'Customer details'|t }}">
+  <p class="cm-step-label">{{ 'Customer details'|t }}</p>
+  <h3>{{ customer.name }}</h3>
+  <dl class="cm-view-fields">
+    <div><dt>{{ 'Customer name'|t }}</dt><dd>{{ customer.name }}</dd></div>
+    <div><dt>{{ 'Contact name'|t }}</dt><dd>{{ customer.contact_name ?: '—' }}</dd></div>
+    <div><dt>{{ 'Contact email'|t }}</dt><dd>{{ customer.contact_email ?: '—' }}</dd></div>
+    <div><dt>{{ 'Contact phone'|t }}</dt><dd>{{ customer.contact_phone ?: '—' }}</dd></div>
+    <div><dt>{{ 'Client ID'|t }}</dt><dd><code>{{ customer.client_id ?: '—' }}</code></dd></div>
+  </dl>
+  <p class="cm-view-secret-notice">{{ 'For security, the secret key cannot be viewed after customer creation.'|t }}</p>
+  <details class="cm-view-history">
+    <summary>{{ 'Activity history'|t }}</summary>
+    {{ history }}
+  </details>
+  <div class="cm-view-footer">
+    <button type="button" class="cm-view-close">{{ 'Close'|t }}</button>
+    {% if edit_url %}
+      <a href="{{ edit_url }}" class="cm-view-edit use-ajax" data-dialog-type="modal" data-dialog-options='{"width":480,"dialogClass":"cm-create-drawer cm-edit-drawer","resizable":false,"draggable":false}'>{{ 'Edit customer'|t }}</a>
+    {% endif %}
+  </div>
+</section>

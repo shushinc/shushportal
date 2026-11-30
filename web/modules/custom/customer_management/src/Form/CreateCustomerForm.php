@@ -9,13 +9,15 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Ajax\ReplaceCommand;
 use Drupal\Core\Ajax\CloseDialogCommand;
-use Drupal\Core\Ajax\RedirectCommand;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
 use Drupal\customer_management\Service\CustomerHistoryService;
 use Drupal\customer_management\Service\CustomerManager;
 use Drupal\node\NodeInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Drupal\customer_management\Service\CustomerListBuilder;
+use Drupal\customer_management\Service\CustomerDrawerCredentials;
 
 /**
  * Customer create/edit form.
@@ -41,7 +43,9 @@ final class CreateCustomerForm extends FormBase {
    */
   public function __construct(
     CustomerManager $customer_manager,
-    CustomerHistoryService $customer_history
+    CustomerHistoryService $customer_history,
+    protected CustomerListBuilder $customerListBuilder,
+    protected CustomerDrawerCredentials $drawerCredentials,
   ) {
     $this->customerManager = $customer_manager;
     $this->customerHistory = $customer_history;
@@ -53,7 +57,9 @@ final class CreateCustomerForm extends FormBase {
   public static function create(ContainerInterface $container): static {
     return new static(
       $container->get('customer_management.manager'),
-      $container->get('customer_management.history')
+      $container->get('customer_management.history'),
+      $container->get('customer_management.list_builder'),
+      $container->get('customer_management.drawer_credentials'),
     );
   }
 
@@ -70,13 +76,17 @@ final class CreateCustomerForm extends FormBase {
   public function buildForm(array $form, FormStateInterface $form_state, $node = NULL): array {
   
     $customer_nid = $node ? $node->id() : 0;
-    $is_drawer = !$customer_nid && ($this->getRequest()->query->has('customer_drawer') || (bool) $form_state->get('customer_drawer'));
+    $is_edit = $node instanceof NodeInterface && $node->bundle() === 'customer';
+    $is_drawer = ($this->getRequest()->query->has('customer_drawer') || (bool) $form_state->get('customer_drawer'));
+    if ($node instanceof NodeInterface && !$is_edit) {
+      throw new NotFoundHttpException();
+    }
     if ($is_drawer) {
       $form_state->set('customer_drawer', TRUE);
     }
     $is_edit = $node instanceof NodeInterface && $node->bundle() === 'customer';
 
-    if ($customer_nid > 0) {
+    if ($customer_nid > 0 && !$is_drawer) {
       $tempstoreService = \Drupal::service('tempstore.private')->get('customer_management');
       $new_customer_credentials = $tempstoreService->get('new_customer_credentials_' . $customer_nid);
 
@@ -235,6 +245,11 @@ final class CreateCustomerForm extends FormBase {
     $form['#attached']['library'][] = 'customer_management/customer-management-form';
     $form['#attached']['library'][] = 'core/drupal.dialog.ajax';
 
+    if ($is_drawer) {
+      $form['#attached']['library'][] =
+        'customer_management/drawer-credentials';
+    }
+
     return $form;
   }
 
@@ -299,6 +314,11 @@ final class CreateCustomerForm extends FormBase {
           ]
         )
       );
+
+      if ($form_state->get('customer_drawer')) {
+        $form_state->set('customer_updated_nid', (int) $customer->id());
+        return;
+      }
 
       $form_state->setRedirect(
         'customer_management.edit_customer',
@@ -365,11 +385,26 @@ final class CreateCustomerForm extends FormBase {
       return $response;
     }
 
-    $nid = $form_state->get('customer_created_nid');
-    if ($nid) {
-      // Keep the existing one-time credentials flow on the edit page.
-      // The temporary credentials remain in private tempstore until opened.
+    if ($form_state->get('customer_updated_nid')) {
+      $response->addCommand($this->customerListBuilder->refreshCommand());
       $response->addCommand(new CloseDialogCommand());
+      return $response;
+    }
+
+    $nid = $form_state->get('customer_created_nid');
+
+    if ($nid) {
+      // Refresh the customer grid.
+      $response->addCommand(
+        $this->customerListBuilder->refreshCommand()
+      );
+
+      // Display the credentials inside the existing drawer.
+      $this->drawerCredentials->appendStep(
+        $response,
+        (int) $nid
+      );
+
       return $response;
     }
 
@@ -378,74 +413,71 @@ final class CreateCustomerForm extends FormBase {
   }
 
   /**
- * Builds inline validation errors for the customer drawer.
- *
- * @param array $form
- *   The customer form render array.
- * @param array $errors
- *   The validation errors keyed by form element name.
- *
- * @return array
- *   The updated form render array.
- */
-private function buildDrawerValidationErrors(
-  array $form,
-  array $errors,
-): array {
-  if (empty($errors)) {
-    return $form;
-  }
-
-  $form['drawer_errors'] = [
-    '#type' => 'container',
-    '#weight' => -100,
-    '#attributes' => [
-      'class' => ['cm-drawer-error-summary'],
-      'role' => 'alert',
-    ],
-    'message' => [
-      '#markup' => $this->t(
-        'Fix the highlighted fields to continue.'
-      ),
-    ],
-  ];
-
-  $fields = [
-    'customer_name',
-    'contact_name',
-    'contact_email',
-    'contact_phone',
-  ];
-
-  foreach ($fields as $field_name) {
-    if (!isset($errors[$field_name], $form[$field_name])) {
-      continue;
+   * Builds inline validation errors for the customer drawer.
+   *
+   * @param array $form
+   *   The customer form render array.
+   * @param array $errors
+   *   The validation errors keyed by form element name.
+   *
+   * @return array
+   *   The updated form render array.
+   */
+  private function buildDrawerValidationErrors(array $form, array $errors,): array {
+    if (empty($errors)) {
+      return $form;
     }
 
-    $error_id = 'cm-' . str_replace('_', '-', $field_name) . '-error';
-
-    $form[$field_name]['#attributes']['aria-invalid'] = 'true';
-    $form[$field_name]['#attributes']['class'][] = 'cm-invalid-input';
-
-    $described_by = $form[$field_name]['#attributes']['aria-describedby'] ?? '';
-
-    $form[$field_name]['#attributes']['aria-describedby'] = trim(
-      $described_by . ' ' . $error_id
-    );
-
-    $form[$field_name . '_error'] = [
+    $form['drawer_errors'] = [
       '#type' => 'container',
+      '#weight' => -100,
       '#attributes' => [
-        'id' => $error_id,
-        'class' => ['cm-field-error'],
+        'class' => ['cm-drawer-error-summary'],
+        'role' => 'alert',
       ],
       'message' => [
-        '#plain_text' => (string) $errors[$field_name],
+        '#markup' => $this->t(
+          'Fix the highlighted fields to continue.'
+        ),
       ],
     ];
-  }
 
-  return $form;
-}
+    $fields = [
+      'customer_name',
+      'contact_name',
+      'contact_email',
+      'contact_phone',
+    ];
+
+    foreach ($fields as $field_name) {
+      if (!isset($errors[$field_name], $form[$field_name])) {
+        continue;
+      }
+
+      $error_id = 'cm-' . str_replace('_', '-', $field_name) . '-error';
+
+      $form[$field_name]['#attributes']['aria-invalid'] = 'true';
+      $form[$field_name]['#attributes']['class'][] = 'cm-invalid-input';
+
+      $described_by = $form[$field_name]['#attributes']['aria-describedby'] ?? '';
+
+      $form[$field_name]['#attributes']['aria-describedby'] = trim(
+        $described_by . ' ' . $error_id
+      );
+
+      $form[$field_name . '_error'] = [
+        '#type' => 'container',
+        '#attributes' => [
+          'id' => $error_id,
+          'class' => ['cm-field-error'],
+        ],
+        'message' => [
+          '#plain_text' => (string) $errors[$field_name],
+        ],
+      ];
+    }
+
+    return $form;
+  }
 
 }

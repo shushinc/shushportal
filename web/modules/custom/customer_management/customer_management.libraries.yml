@@ -29,3 +29,23 @@ customer-management-form:
     - core/once
     - core/drupalSettings
     - core/drupal.dialog.ajax
+
+drawer-credentials:
+  js:
+    js/customer-drawer-credentials.js: {}
+  css:
+    theme:
+      css/customer-drawer-credentials.css: {}
+  dependencies:
+    - core/jquery
+    - core/drupal
+    - core/once
+    - core/drupal.dialog.ajax
+
+customer-view-drawer:
+  js:
+    js/customer-view-drawer.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+    - core/drupal.dialog.ajax

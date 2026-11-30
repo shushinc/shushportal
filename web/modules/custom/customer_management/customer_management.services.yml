@@ -25,3 +25,11 @@ services:
       - '@customer_management.history'
       - '@customer_management.mail'
       - '@current_user'
+  
+  customer_management.list_builder:
+    class: Drupal\customer_management\Service\CustomerListBuilder
+    arguments: ['@entity_type.manager', '@pager.manager', '@request_stack', '@current_user']
+  
+  customer_management.drawer_credentials:
+    class: Drupal\customer_management\Service\CustomerDrawerCredentials
+    arguments: ['@tempstore.private']

@@ -32,6 +32,20 @@ customer_management.edit_customer:
         type: entity:node
     no_cache: true
 
+customer_management.view_customer:
+  path: '/customers/{node}/view'
+  defaults:
+    _controller: '\Drupal\customer_management\Controller\CustomerViewController::view'
+    _title: 'View Customer'
+  requirements:
+    _permission: 'access customer management'
+    node: \d+
+  options:
+    parameters:
+      node:
+        type: entity:node
+    no_cache: true
+
 customer_management.resend_credentials:
   path: '/customer/{node}/resend-credentials'
   defaults:
