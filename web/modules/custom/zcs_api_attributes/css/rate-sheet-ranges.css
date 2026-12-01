@@ -463,7 +463,7 @@
 .rate-sheet-add-client,
 .customer-management-action-button {
   background: #118df0;
-  color: #ffffff;
+  color: #ffffff!important;
 }
 
 .rate-sheet-add-range::before,
@@ -474,7 +474,7 @@
 }
 
 .customer-management-action-button--back::before {
-  content: "<"!important;
+  content: none!important;
 }
 
 .rate-sheet-add-range:hover,

@@ -8,8 +8,14 @@ hashed-key-toggle:
     - core/drupal.ajax
 
 customer-management:
-  js: {}
+  css:
+    theme:
+      css/customer-management-list.css: {}
+      css/customer-live-search.css: {}
+  js:
+    js/customer-live-search.js: {}
   dependencies:
+    - customer_management/drawer-loading
     - core/drupal
     - core/drupal.dialog.ajax
     - core/drupalSettings
@@ -25,4 +31,37 @@ customer-management-form:
     - core/drupal
     - core/once
     - core/drupalSettings
+    - core/drupal.dialog.ajax
+
+drawer-credentials:
+  js:
+    js/customer-drawer-credentials.js: {}
+  css:
+    theme:
+      css/customer-drawer-credentials.css: {}
+  dependencies:
+    - core/jquery
+    - core/drupal
+    - core/once
+    - core/drupal.dialog.ajax
+
+customer-view-drawer:
+  js:
+    js/customer-view-drawer.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+    - core/drupal.dialog.ajax
+
+drawer-loading:
+  css:
+    theme:
+      css/customer-drawer-loading.css: {}
+  js:
+    js/customer-drawer-loading.js: {}
+  dependencies:
+    - core/jquery
+    - core/drupal
+    - core/once
+    - core/drupal.ajax
     - core/drupal.dialog.ajax

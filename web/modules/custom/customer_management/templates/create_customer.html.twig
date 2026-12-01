@@ -1,21 +1,29 @@
 <div class="customer-management-form">
 
+  {% if form.drawer_errors is defined %}
+    {{ form.drawer_errors }}
+  {% endif %}
+
   <div class="customer-management-form-grid">
 
     <div class="customer-management-form-field">
       {{ form.customer_name }}
+      {% if form.customer_name_error is defined %}{{ form.customer_name_error }}{% endif %}
     </div>
 
     <div class="customer-management-form-field">
       {{ form.contact_name }}
+      {% if form.contact_name_error is defined %}{{ form.contact_name_error }}{% endif %}
     </div>
 
     <div class="customer-management-form-field">
       {{ form.contact_email }}
+      {% if form.contact_email_error is defined %}{{ form.contact_email_error }}{% endif %}
     </div>
 
     <div class="customer-management-form-field">
       {{ form.contact_phone }}
+      {% if form.contact_phone_error is defined %}{{ form.contact_phone_error }}{% endif %}
     </div>
 
   </div>
@@ -63,7 +71,12 @@
     'client_id',
     'credentials_notice',
     'credential_actions',
-    'actions'
+    'actions',
+    'drawer_errors',
+    'customer_name_error',
+    'contact_name_error',
+    'contact_email_error',
+    'contact_phone_error'
   ) }}
 
 </div>

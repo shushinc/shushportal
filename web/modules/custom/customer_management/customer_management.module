@@ -18,6 +18,14 @@ function customer_management_theme() {
       ],
       'template' => 'customers_list',
     ],
+    'customer_drawer_credentials' => [
+      'variables' => ['credentials' => []],
+      'template' => 'customer_drawer_credentials',
+    ],
+    'customer_view_drawer' => [
+      'variables' => ['customer' => [], 'history' => [], 'edit_url' => NULL],
+      'template' => 'customer_view_drawer',
+    ],
     'create_customer' => [
       'render element' => 'form',
       'template' => 'create_customer',

@@ -1,0 +1,8 @@
+.cm-search-input { position: relative; flex: 1; min-width: 0; }
+.cm-search-input input { width: 100%; box-sizing: border-box; padding-right: 36px; }
+.cm-search-spinner { display: none; position: absolute; right: 12px; top: 50%; width: 18px; height: 18px; margin-top: -9px; box-sizing: border-box; border: 2px solid #dbeeff; border-top-color: #118df0; border-right-color: #118df0; border-radius: 50%; pointer-events: none; animation: cm-search-spin .8s linear infinite; }
+.cm-search-loading .cm-search-spinner { display: block; }
+.cm-search-results { transition: opacity 150ms ease; }
+.cm-search-loading .cm-search-results { opacity: .5; pointer-events: none; }
+@keyframes cm-search-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cm-search-results { transition: none; } .cm-search-spinner { animation-duration: 2s; } }

@@ -1,0 +1,37 @@
+.cm-create-drawer.cm-drawer-loading { overflow: hidden; }
+.cm-create-drawer.cm-drawer-loading .ajax-progress { display: none !important; }
+.cm-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: rgba(255, 255, 255, .76);
+  backdrop-filter: blur(2px);
+  color: #344054;
+  cursor: wait;
+  animation: cm-loading-enter 150ms ease-out;
+}
+.cm-loading-overlay strong { font-size: 17px; font-weight: 600; }
+.cm-loading-overlay > span:last-child { font-size: 13px; color: #667085; }
+.cm-loading-spinner {
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  border: 4px solid #dbeeff;
+  border-top-color: #118df0;
+  border-right-color: #118df0;
+  border-radius: 50%;
+  animation: cm-loading-spin .8s linear infinite;
+}
+@keyframes cm-loading-spin { to { transform: rotate(360deg); } }
+@keyframes cm-loading-enter { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .cm-loading-overlay { animation: none; }
+  .cm-loading-spinner { animation-duration: 2s; }
+}
