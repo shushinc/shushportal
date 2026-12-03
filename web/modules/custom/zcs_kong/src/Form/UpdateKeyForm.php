@@ -58,7 +58,10 @@ final class UpdateKeyForm extends FormBase {
   public function buildForm(array $form, FormStateInterface $form_state): array {
    
     $app_id = $this->request->get('id');
-   // $consumer_id = $this->request->get('id');
+    $consumer_id = $this->request->get('id');
+
+      $app = Node::load($app_id);
+
 
     if (\Drupal::currentUser()->hasRole('carrier_admin') || \Drupal::currentUser()->hasRole('administrator')) {
       $group_type = 'partner';
@@ -79,12 +82,12 @@ final class UpdateKeyForm extends FormBase {
         '#title' => $this->t('Select Client'),
         '#options' => $client_groups,
         '#required' => TRUE,
-        '#default_value' => $consumer_ids,
+        '#default_value' => $app->get('field_consumer_id')->value,
         '#attributes' => ['disabled' => 'disabled'],
       ]; 
     }
 
-     $app = Node::load($app_id);
+   
      $ttl = [
       "7776000" => '90 Days',
       "15552000" => '180 Days',
@@ -114,6 +117,16 @@ final class UpdateKeyForm extends FormBase {
       '#default_value' => $app->get('field_tag')->value ?? '',
       // '#attributes' => ['readonly' => 'readonly'],
     ];
+    $form['redirect_uri'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Redirect URIs'),
+      '#default_value' => $app->get('field_redirect_url')->value,
+      '#attributes' => [
+          'disabled' => 'disabled',
+          'style' => 'background-color: var(--bs-secondary-bg);',
+        ],
+    ];
+
     $form['kong_key_ttl'] = [
       '#type' => 'select',
       '#title' => $this->t('TTL'),
