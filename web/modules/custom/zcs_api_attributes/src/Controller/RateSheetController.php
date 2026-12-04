@@ -111,8 +111,11 @@ class RateSheetController extends ControllerBase {
 
       $actions = [];
       
-      // Show Review action only if user is not owner AND has approval roles
-      if ($has_approval_role) {
+      $status = $this->rateSheetService->getRateSheetStatus($result->id);
+      $is_cancelled = strtolower($status) === 'cancelled';
+
+      // Cancelled rate sheets cannot be reviewed from the list.
+      if ($has_approval_role && !$is_cancelled) {
         $actions[] = [
           'title' => 'Review',
           'url' => Url::fromRoute(
@@ -127,9 +130,7 @@ class RateSheetController extends ControllerBase {
       
       // Show Edit or View action only if user is the owner
       if ($has_admin_rate_sheets_roles) {
-        $status = $this->rateSheetService->getRateSheetStatus($result->id);
-        $is_cancelled = strtolower($status) === 'cancelled';
-        
+
         // Check if there are unresolved reject comments
         $has_unresolved_comments = $this->rateSheetService->hasUnresolvedComments($result->id);
 
@@ -169,7 +170,7 @@ class RateSheetController extends ControllerBase {
           : '',
         'markup_retail' => $result->markup_retail,
         'approvals' => $this->rateSheetService->getRateSheetApprovers($result->id),
-        'status' => $this->rateSheetService->getRateSheetStatus($result->id),
+        'status' => $status,
         'actions' => $actions,
       ];
     }
