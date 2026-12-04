@@ -489,9 +489,21 @@ class EditRateSheetForm extends FormBase {
       $form_state->setErrorByName('retail_markup_percentage', $this->t('Enterprise Custom Markup must be between 0 and 100.'));
     }
 
-    // Validate rate sheet name.
-    if (empty(trim($values['name']))) {
+    // Validate and normalize the rate sheet name before saving.
+    $name = trim((string) ($values['name'] ?? ''));
+    $form_state->setValue('name', $name);
+    if ($name === '') {
       $form_state->setErrorByName('name', $this->t('Rate sheet name is required.'));
+    }
+    else {
+      $query = $this->database->select('rate_sheet', 'rs');
+      $query->where('LOWER(TRIM(rs.name)) = LOWER(:rate_sheet_name)', [
+        ':rate_sheet_name' => $name,
+      ]);
+      $query->condition('rs.id', $form_state->getValue('rate_sheet_id'), '<>');
+      if ($query->countQuery()->execute()->fetchField()) {
+        $form_state->setErrorByName('name', $this->t('A rate sheet with this name already exists. Please choose a different name.'));
+      }
     }
 
     // Validate JSON payload only - ignore form fields
