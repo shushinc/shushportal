@@ -132,6 +132,7 @@ class CreatePricingDiscount extends FormBase {
         $form['discount_price_' . $content->id()] = [
           '#type' => 'number',
           '#min' => 0,
+          '#max' => 100,
           '#step' => 0.001,
           '#field_prefix' =>'%',
           '#default_value' => '0.000',
@@ -213,6 +214,14 @@ class CreatePricingDiscount extends FormBase {
    * {@inheritdoc}
    */
   public function validateForm(array &$form, FormStateInterface $form_state) {
+
+    foreach (explode(',', (string) $form_state->getValue('nodes')) as $nid) {
+      $key = 'discount_price_' . $nid;
+      $value = $form_state->getValue($key);
+      if ($value === NULL || $value === '' || !is_numeric($value) || !is_finite((float) $value) || (float) $value < 0 || (float) $value > 100) {
+        $form_state->setErrorByName($key, $this->t('Discount must be between 0% and 100%.'));
+      }
+    }
 
   }
 
