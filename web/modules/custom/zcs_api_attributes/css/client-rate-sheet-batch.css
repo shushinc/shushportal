@@ -105,6 +105,13 @@
   color: #374151;
 }
 
+/* Keep long, unbroken names inside their own cells, even with fixed table layout. */
+table.attributes-table.client-rate-sheet-table tbody td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
 .client-rate-sheet-table tbody tr:hover {
   background: #f9fafb;
 }
