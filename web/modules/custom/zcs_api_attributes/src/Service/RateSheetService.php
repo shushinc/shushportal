@@ -1301,6 +1301,7 @@ class RateSheetService {
       ->condition('crs.client_id', $client_id)
       ->condition('crs.rate_sheet_client_status_id', $approved_status_id)
       ->condition('crs.active', 1)
+      ->condition('rs.rate_sheet_status_id', $approved_status_id)
       ->condition('rs.effective_date', $today, '<=')
       ->orderBy('crs.id', 'DESC')
       ->range(0, 1)
@@ -2915,6 +2916,7 @@ class RateSheetService {
         ->condition('g_latest.label', $client_name)
         ->condition('crs_latest.active', 1)
         ->condition('crs_latest.rate_sheet_client_status_id', $approved_status_id)
+        ->condition('rs_latest.rate_sheet_status_id', $approved_status_id)
         ->condition('rs_latest.effective_date', $now, '<=');
 
       /**
