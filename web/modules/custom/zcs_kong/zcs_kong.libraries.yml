@@ -6,3 +6,10 @@ zcs_kong.client:
   css:
     theme:
       css/kong-form.css: {}
+  js:
+    js/kong-form.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+    - core/jquery
+    - core/drupalSettings    

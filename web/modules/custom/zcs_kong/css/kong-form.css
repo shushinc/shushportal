@@ -3,6 +3,17 @@
     color: red;
 }
 
+.zcs_validation_message.message {
+  color: #d93025;
+  font-size: 13px;
+  margin-top: 5px;
+}
+
+button.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .ui-dialog .ui-dialog-buttonpane .ui-dialog-buttonset.form-actions button.is-disabled {
     font-family: "Poppins", sans-serif;
     font-weight: 500;

@@ -130,18 +130,19 @@ final class CreateKeyForm extends FormBase {
       '#type' => 'textfield',
       '#title' => Markup::create(
         $this->t('JWKS URL') .
-        ' <span class="jwks-tooltip" tabindex="0" 
+        ' <span class="jwks-tooltip" tabindex="0"
         data-tooltip="' . htmlspecialchars($tooltip_text, ENT_QUOTES, 'UTF-8') . '">
           <i class="fa fa-info-circle" aria-hidden="true"></i>
         </span>'
       ),
       '#attributes' => [
         'autocomplete' => 'off',
+        'id' => 'edit-jwks',
       ],
-      '#ajax' => [
-        'callback' => '::validateClientCredentialsajax',
-        'event' => 'change',
-      ],
+    ];
+    $form['jwks_error'] = [
+      '#type' => 'markup',
+      '#markup' => '<div id="client_validation_message" class="zcs_validation_message"></div>',
     ];
 
     $form['kong_key_ttl'] = [
