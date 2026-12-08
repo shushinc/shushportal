@@ -1,9 +1,4 @@
 .zcs-kong-key-create-form .zcs_validation_message {
-    font-size: 14px;
-    color: red;
-}
-
-.zcs_validation_message.message {
   color: #d93025;
   font-size: 13px;
   margin-top: 5px;

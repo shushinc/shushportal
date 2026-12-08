@@ -21,10 +21,7 @@ use Drupal\Component\Serialization\Json;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Render\Markup;
-use Drupal\Core\Ajax\AjaxResponse;
-use Drupal\Core\Ajax\HtmlCommand;
-use Drupal\Core\Ajax\AddClassCommand;
-use Drupal\Core\Ajax\InvokeCommand;
+
 
 /**
  * Provides a zcs_kong api key form.
@@ -64,10 +61,8 @@ final class CreateKeyForm extends FormBase {
       '#markup' => '<div id="client_validation_message" class="zcs_validation_message"></div>',
       '#weight' => -100,
     ];
-
     // JWKS tooltip text.
     $tooltip_text = "Enter the HTTPS URL of your application's JSON Web Key Set (JWKS). These public keys are used to verify your signed client assertions.";
-  
   
    if (\Drupal::currentUser()->hasRole('carrier_admin') || \Drupal::currentUser()->hasRole('administrator')) {
       $group_type = 'partner';
@@ -140,10 +135,7 @@ final class CreateKeyForm extends FormBase {
         'id' => 'edit-jwks',
       ],
     ];
-    $form['jwks_error'] = [
-      '#type' => 'markup',
-      '#markup' => '<div id="client_validation_message" class="zcs_validation_message"></div>',
-    ];
+   
 
     $form['kong_key_ttl'] = [
       '#type' => 'select',
@@ -163,64 +155,6 @@ final class CreateKeyForm extends FormBase {
     return $form;
   }
 
-
-
-    public function validateClientCredentialsajax(array &$form, FormStateInterface $form_state) {
-      $response = new AjaxResponse();
-      $values = $form_state->getValues();
-      $jwks = $values['jwks'];
-      $message = '';
-      if (!empty($jwks)) {
-        // Validate JWKS URL.
-        $is_valid_url = filter_var($jwks, FILTER_VALIDATE_URL)  && in_array(parse_url($jwks, PHP_URL_SCHEME), ['http', 'https'], TRUE);
-
-        if (!$is_valid_url) {
-
-          $message = 'Please enter a valid JWKS URL.';
-          // Disable submit button.
-          $response->addCommand(new InvokeCommand(
-            '[data-drupal-selector="edit-submit"]',
-            'prop',
-            ['disabled', true]
-          ));
-
-          $response->addCommand(new InvokeCommand(
-            '[data-drupal-selector="edit-submit"]',
-            'addClass',
-            ['is-disabled']
-          ));
-
-          $response->addCommand(new InvokeCommand(
-            '#client_validation_message',
-            'addClass',
-            ['message']
-          ));
-        }
-        else {
-          // Enable submit button.
-          $response->addCommand(new InvokeCommand(
-            '[data-drupal-selector="edit-submit"]',
-            'prop',
-            ['disabled', false]
-          ));
-
-          $response->addCommand(new InvokeCommand(
-            '[data-drupal-selector="edit-submit"]',
-            'removeClass',
-            ['is-disabled']
-          ));
-          $response->addCommand(new InvokeCommand(
-            '#client_validation_message',
-            'removeClass',
-            ['message']
-          ));
-        }
-      }
-      // Update the message container dynamically
-      $response->addCommand(new HtmlCommand('#client_validation_message', $message));
-      return $response;
-    }
-
   /**
    * {@inheritdoc}
    */
@@ -231,11 +165,6 @@ final class CreateKeyForm extends FormBase {
     // if (!preg_match('/^[a-zA-Z0-9\-]{1,15}$/', trim($tags))) {
     //   // Set an error on the form if validation fails.
     //   $form_state->setErrorByName('kong_key_tags', $this->t('The Tags field can contain numbers, hypens and alphabets upto 15 characters.'));
-    // }
-    // // Check if the value is a numeric string and an integer between 0 and 100,000,000.
-    // if (!is_numeric($ttl) || intval($ttl) != $ttl || $ttl < 0 || $ttl > 100000000) {
-    //   // Set an error on the form if validation fails.
-    //   $form_state->setErrorByName('kong_key_ttl', $this->t('The TTL field must be an integer between 0 and 100,000,000.'));
     // }
       $jwks = trim($form_state->getValue('jwks') ?? '');
 

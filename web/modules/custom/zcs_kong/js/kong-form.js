@@ -21,6 +21,7 @@
           const value = jwksField.value.trim();
 
           // Empty JWKS is allowed.
+
           if (value === '') {
             errorContainer.textContent = '';
             submitButton.disabled = false;
@@ -43,7 +44,7 @@
 
           if (!isValid) {
             errorContainer.textContent =
-              'Please enter a valid HTTPS JWKS URL.';
+              'Please enter a valid JWKS URL.';
 
             errorContainer.classList.add('message');
 
