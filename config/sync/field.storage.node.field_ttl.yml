@@ -17,8 +17,8 @@ settings:
       value: '7776000'
       label: '90 Days'
     -
-      value: '14688000'
-      label: '170 Days'
+      value: '23328000'
+      label: '270 Days'
     -
       value: '15552000'
       label: '180 Days'

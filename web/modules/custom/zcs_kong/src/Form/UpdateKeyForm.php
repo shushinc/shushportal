@@ -61,7 +61,9 @@ final class UpdateKeyForm extends FormBase {
     $consumer_id = $this->request->get('id');
 
       $app = Node::load($app_id);
-
+      $jwks_value = $app->get('field_jwks')->value;
+      $jwks_url = str_replace('client-jwks-uri:', '', $jwks_value);
+      $jwks_url = rawurldecode($jwks_url);
 
     if (\Drupal::currentUser()->hasRole('carrier_admin') || \Drupal::currentUser()->hasRole('administrator')) {
       $group_type = 'partner';
@@ -91,7 +93,7 @@ final class UpdateKeyForm extends FormBase {
      $ttl = [
       "7776000" => '90 Days',
       "15552000" => '180 Days',
-      "14688000" => '170 Days',
+      "23328000" => '270 Days',
       "31536000" => '365 Days',
       "never_expires" => 'Never Expires',
       "expire_now" => 'Expire Now',
@@ -115,7 +117,15 @@ final class UpdateKeyForm extends FormBase {
       '#title' => $this->t('Tags'),
       '#description' => $this->t('Limit upto 15 characters.'),
       '#default_value' => $app->get('field_tag')->value ?? '',
-      // '#attributes' => ['readonly' => 'readonly'],
+    ];
+    $form['jwks'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('JWKS'),
+      '#default_value' => $jwks_url,
+      '#attributes' => [
+          'disabled' => 'disabled',
+          'style' => 'background-color: var(--bs-secondary-bg);',
+        ],
     ];
     $form['redirect_uri'] = [
       '#type' => 'textfield',

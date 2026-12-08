@@ -1,3 +1,8 @@
 zcs_kong.dialog:
   dependencies:
     - core/drupal.dialog.ajax 
+
+zcs_kong.client:
+  css:
+    theme:
+      css/kong-form.css: {}
