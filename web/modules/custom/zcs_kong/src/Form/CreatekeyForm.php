@@ -237,7 +237,6 @@ final class CreateKeyForm extends FormBase {
       } 
       else {
         $user_name=  \Drupal::service('zcs_kong.kong_gateway')->getClientName();
-        $jwks = $this->formatJwksValue($app_name, $form_state->getValue('jwks'));
         $response_key_details = \Drupal::service('zcs_kong.kong_gateway')->generateKeyV1($user_name, $jwks, $app_name, $redirect_uris);
         if(!empty($response_key_details)) {
           $status_code = $response_key_details->getStatusCode();
