@@ -392,7 +392,7 @@ class kongService  {
     /**
    * {@inheritdoc}
    */
-  public function generateKeyV1($user_name, $tags, $app_name, $redirect_uris) {
+  public function generateKeyV1($user_name, $jwks, $app_name, $redirect_uris) {
 
     $endpoint_url = \Drupal::config('zcs_custom.settings')->get('kong_endpoint');
     //$endpoint = $endpoint_url .'/consumers/'. $consumer_id .'/key-auth';
@@ -401,7 +401,7 @@ class kongService  {
       $body = [
         'name' => $app_name,
         "created_at" => time(),
-        "tags" => [$tags],
+        "tags" => $jwks,
         "redirect_uris" => [$redirect_uris],
       ];
       $request_body = json::encode($body);
@@ -424,7 +424,7 @@ class kongService  {
  /**
   * {@inheritdoc}
   */
-  public function createJwtToken($user_name, $response){
+  public function createJwtToken($user_name, $response, $tags){
     $app_details = Json::decode($response);
     $endpoint_url = \Drupal::config('zcs_custom.settings')->get('kong_endpoint');
     $endpoint = $endpoint_url .'/consumers/'. $user_name .'/jwt';
@@ -433,7 +433,7 @@ class kongService  {
         //'name' => $app_details['name'],
         'algorithm' => 'HS256',
         "secret" => 'strongpassword',
-        "tags" => $app_details['tags'],
+        "tags" =>  [$tags],
       ];
       $request_body = json::encode($body);
       $response = $this->httpClient->request('POST', $endpoint, [
@@ -783,7 +783,6 @@ public function getUsersAppList($consumer_id) {
     $app = Json::decode($response);
     $jwt_response = Json::decode($jwt_response_body);
 
-
     if ($ttl!= 'never_expires') {
       $expiry_time = $ttl + time();
     }
@@ -796,7 +795,8 @@ public function getUsersAppList($consumer_id) {
       'status' => 1, // 1 = Published, 0 = Unpublished.
       'field_app_id' => $app['id'],
      // 'field_app_key' => $app['key'],
-      'field_tag' => $app['tags'],
+      'field_tag' => $jwt_response['tags'],
+      'field_jwks' => !empty($app['tags'][1]) ? $app['tags'][1] : $jwt_response['tags'],
       'field_consumer_id' => $client_id,
       'field_client_id' => $app['client_id'],
       'field_client_secret' =>$app['client_secret'],

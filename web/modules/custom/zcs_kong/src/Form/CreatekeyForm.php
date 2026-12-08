@@ -20,6 +20,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Access\AccessResult;
+use Drupal\Core\Render\Markup;
+
 
 /**
  * Provides a zcs_kong api key form.
@@ -53,7 +55,16 @@ final class CreateKeyForm extends FormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
-    if (\Drupal::currentUser()->hasRole('carrier_admin') || \Drupal::currentUser()->hasRole('administrator')) {
+   
+    $form['client_validation_message'] = [
+      '#type' => 'markup',
+      '#markup' => '<div id="client_validation_message" class="zcs_validation_message"></div>',
+      '#weight' => -100,
+    ];
+    // JWKS tooltip text.
+    $tooltip_text = "Enter the HTTPS URL of your application's JSON Web Key Set (JWKS). These public keys are used to verify your signed client assertions.";
+  
+   if (\Drupal::currentUser()->hasRole('carrier_admin') || \Drupal::currentUser()->hasRole('administrator')) {
       $group_type = 'partner';
       $group_storage = \Drupal::entityTypeManager()->getStorage('group');
       $query = $group_storage->getQuery()->condition('type', $group_type); 
@@ -78,7 +89,7 @@ final class CreateKeyForm extends FormBase {
     $ttl = [
       "7776000" => '90 Days',
       "15552000" => '180 Days',
-      "14688000" => '170 Days',
+      "23328000" => '270 Days',
       "31536000" => '365 Days',
       "never_expires" => 'Never Expires',
     ];
@@ -109,6 +120,23 @@ final class CreateKeyForm extends FormBase {
         'maxlength' => 15,
       ],
     ];
+    
+    $form['jwks'] = [
+      '#type' => 'textfield',
+      '#title' => Markup::create(
+        $this->t('JWKS URL') .
+        ' <span class="jwks-tooltip" tabindex="0"
+        data-tooltip="' . htmlspecialchars($tooltip_text, ENT_QUOTES, 'UTF-8') . '">
+          <i class="fa fa-info-circle" aria-hidden="true"></i>
+        </span>'
+      ),
+      '#attributes' => [
+        'autocomplete' => 'off',
+        'id' => 'edit-jwks',
+      ],
+    ];
+   
+
     $form['kong_key_ttl'] = [
       '#type' => 'select',
       '#title' => $this->t('TTL'),
@@ -123,6 +151,7 @@ final class CreateKeyForm extends FormBase {
         '#value' => $this->t('Create Client Credentials'),
       ],
     ];
+    $form['#attached']['library'][] = 'zcs_kong/zcs_kong.client';
     return $form;
   }
 
@@ -131,17 +160,25 @@ final class CreateKeyForm extends FormBase {
    */
   public function validateForm(array &$form, FormStateInterface $form_state): void {
     parent::validateForm($form, $form_state);
-    $tags = $form_state->getValue('kong_key_tags'); 
-    //$ttl = $form_state->getValue('kong_key_ttl'); 
-    if (!preg_match('/^[a-zA-Z0-9\-]{1,15}$/', trim($tags))) {
-      // Set an error on the form if validation fails.
-      $form_state->setErrorByName('kong_key_tags', $this->t('The Tags field can contain numbers, hypens and alphabets upto 15 characters.'));
-    }
-    // // Check if the value is a numeric string and an integer between 0 and 100,000,000.
-    // if (!is_numeric($ttl) || intval($ttl) != $ttl || $ttl < 0 || $ttl > 100000000) {
+    // $tags = $form_state->getValue('kong_key_tags'); 
+    // //$ttl = $form_state->getValue('kong_key_ttl'); 
+    // if (!preg_match('/^[a-zA-Z0-9\-]{1,15}$/', trim($tags))) {
     //   // Set an error on the form if validation fails.
-    //   $form_state->setErrorByName('kong_key_ttl', $this->t('The TTL field must be an integer between 0 and 100,000,000.'));
+    //   $form_state->setErrorByName('kong_key_tags', $this->t('The Tags field can contain numbers, hypens and alphabets upto 15 characters.'));
     // }
+      $jwks = trim($form_state->getValue('jwks') ?? '');
+
+      if (!empty($jwks)) {
+        $is_valid_url = filter_var($jwks, FILTER_VALIDATE_URL)
+          && in_array(parse_url($jwks, PHP_URL_SCHEME), ['http', 'https'], TRUE);
+
+        if (!$is_valid_url) {
+          $form_state->setErrorByName(
+            'jwks',
+            $this->t('Please enter a valid JWKS URL.')
+          );
+        }
+      }
   }
 
   /**
@@ -151,13 +188,17 @@ final class CreateKeyForm extends FormBase {
     $tags = trim($form_state->getValue('kong_key_tags')); 
     $ttl = $form_state->getValue('kong_key_ttl'); 
     $app_name = $form_state->getValue('app_name'); 
+
+    $jwks_value = trim($form_state->getValue('jwks') ?? '');
+    $jwks = $this->formatJwksValue($tags, $jwks_value);
+
     $redirect_uris = $form_state->getValue('redirect_uri'); 
     if (\Drupal::currentUser()->hasRole('carrier_admin') || \Drupal::currentUser()->hasRole('administrator')) {
       $client_id = $form_state->getValue('consumer_id'); 
       $user_name = \Drupal::service('zcs_kong.kong_gateway')->getClientNameUsingConsumerId($client_id);
 
      // $response_key_details = \Drupal::service('zcs_kong.kong_gateway')->generateKeyv($client_id, $tags, $ttl);
-     $response_key_details = \Drupal::service('zcs_kong.kong_gateway')->generateKeyV1($user_name, $tags, $app_name, $redirect_uris);
+     $response_key_details = \Drupal::service('zcs_kong.kong_gateway')->generateKeyV1($user_name, $jwks, $app_name, $redirect_uris);
       if (!empty($response_key_details)) {
         if ($response_key_details == 'error') {
           \Drupal::messenger()->addError('Gateway connection failure to create App.Please contact the administrator for further assistance.');  
@@ -167,7 +208,7 @@ final class CreateKeyForm extends FormBase {
           $status_code = $response_key_details->getStatusCode();
           if ($status_code == '201') {
             $response_body  = (string) $response_key_details->getBody();
-            $create_jwt_token_response = \Drupal::service('zcs_kong.kong_gateway')->createJwtToken($user_name, $response_body);
+            $create_jwt_token_response = \Drupal::service('zcs_kong.kong_gateway')->createJwtToken($user_name, $response_body, $tags);
             if(!empty($create_jwt_token_response)) {
               $jwt_status_code = $create_jwt_token_response->getStatusCode();
               if($jwt_status_code == '201') {
@@ -196,12 +237,13 @@ final class CreateKeyForm extends FormBase {
       } 
       else {
         $user_name=  \Drupal::service('zcs_kong.kong_gateway')->getClientName();
-        $response_key_details = \Drupal::service('zcs_kong.kong_gateway')->generateKeyV1($user_name, $tags, $app_name, $redirect_uris);
+        $jwks = $this->formatJwksValue($app_name, $form_state->getValue('jwks'));
+        $response_key_details = \Drupal::service('zcs_kong.kong_gateway')->generateKeyV1($user_name, $jwks, $app_name, $redirect_uris);
         if(!empty($response_key_details)) {
           $status_code = $response_key_details->getStatusCode();
           if ($status_code == '201') {
             $response_body  = (string) $response_key_details->getBody(); 
-            $create_jwt_token_response = \Drupal::service('zcs_kong.kong_gateway')->createJwtToken($user_name, $response_body);
+            $create_jwt_token_response = \Drupal::service('zcs_kong.kong_gateway')->createJwtToken($user_name, $response_body, $tags);
             if(!empty($create_jwt_token_response)) {
               $jwt_status_code = $create_jwt_token_response->getStatusCode();
               if($jwt_status_code == '201') {
@@ -223,6 +265,16 @@ final class CreateKeyForm extends FormBase {
     }
   }
 
+ /**
+    * 
+    */
+    public function formatJwksValue($tags, $jwks) {
+      $formatted_jwks = [$tags];
+      if (!empty($jwks)) {
+        $formatted_jwks[] = 'client-jwks-uri:' . rawurlencode($jwks);
+      }
+      return $formatted_jwks;
+    }
 
 
 
