@@ -60,10 +60,12 @@ final class UpdateKeyForm extends FormBase {
     $app_id = $this->request->get('id');
     $consumer_id = $this->request->get('id');
 
-      $app = Node::load($app_id);
-      $jwks_value = $app->get('field_jwks')->value;
-      $jwks_url = str_replace('client-jwks-uri:', '', $jwks_value);
-      $jwks_url = rawurldecode($jwks_url);
+    $app = Node::load($app_id);
+    $jwks_value = $app->get('field_jwks')->value;
+    $jwks_url = '';
+    if (!empty($jwks_value) && str_starts_with($jwks_value, 'client-jwks-uri:')) {
+      $jwks_url = rawurldecode(str_replace('client-jwks-uri:', '', $jwks_value));
+    }
 
     if (\Drupal::currentUser()->hasRole('carrier_admin') || \Drupal::currentUser()->hasRole('administrator')) {
       $group_type = 'partner';
@@ -118,19 +120,21 @@ final class UpdateKeyForm extends FormBase {
       '#description' => $this->t('Limit upto 15 characters.'),
       '#default_value' => $app->get('field_tag')->value ?? '',
     ];
-    $form['jwks'] = [
+
+    $form['redirect_uri'] = [
       '#type' => 'textfield',
-      '#title' => $this->t('JWKS'),
-      '#default_value' => $jwks_url,
+      '#title' => $this->t('Redirect URIs'),
+      '#default_value' => $app->get('field_redirect_url')->value,
       '#attributes' => [
           'disabled' => 'disabled',
           'style' => 'background-color: var(--bs-secondary-bg);',
         ],
     ];
-    $form['redirect_uri'] = [
+
+    $form['jwks'] = [
       '#type' => 'textfield',
-      '#title' => $this->t('Redirect URIs'),
-      '#default_value' => $app->get('field_redirect_url')->value,
+      '#title' => $this->t('JWKS URL'),
+      '#default_value' => $jwks_url,
       '#attributes' => [
           'disabled' => 'disabled',
           'style' => 'background-color: var(--bs-secondary-bg);',

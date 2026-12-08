@@ -424,7 +424,7 @@ class kongService  {
  /**
   * {@inheritdoc}
   */
-  public function createJwtToken($user_name, $response, $app_name){
+  public function createJwtToken($user_name, $response, $tags){
     $app_details = Json::decode($response);
     $endpoint_url = \Drupal::config('zcs_custom.settings')->get('kong_endpoint');
     $endpoint = $endpoint_url .'/consumers/'. $user_name .'/jwt';
@@ -433,7 +433,7 @@ class kongService  {
         //'name' => $app_details['name'],
         'algorithm' => 'HS256',
         "secret" => 'strongpassword',
-        "tags" => [$app_name],
+        "tags" =>  [$tags],
       ];
       $request_body = json::encode($body);
       $response = $this->httpClient->request('POST', $endpoint, [
@@ -796,7 +796,7 @@ public function getUsersAppList($consumer_id) {
       'field_app_id' => $app['id'],
      // 'field_app_key' => $app['key'],
       'field_tag' => $jwt_response['tags'],
-      'field_jwks' => !empty($app['tags'][1]) ? $app['tags'][1] : $app['name'],
+      'field_jwks' => !empty($app['tags'][1]) ? $app['tags'][1] : $jwt_response['tags'],
       'field_consumer_id' => $client_id,
       'field_client_id' => $app['client_id'],
       'field_client_secret' =>$app['client_secret'],
