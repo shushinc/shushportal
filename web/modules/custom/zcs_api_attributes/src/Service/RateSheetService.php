@@ -1685,7 +1685,9 @@ class RateSheetService {
 
       $rate_sheet_id = (int) $configuration['rate_sheet_id'];
       $rate_sheet_item_id = (int) $configuration['rate_sheet_item_id'];
-      $markup_percentage = (float) ($configuration['markup'] ?? 0);
+      $markup_percentage = $client_data['type'] === 'enterprise'
+        ? (float) ($configuration['markup'] ?? 0)
+        : 0.0;
 
       /*
       * Cumulative usage remains scoped by:
@@ -1706,7 +1708,8 @@ class RateSheetService {
         $discount_information,
         $ranges,
         $cumulative_before,
-        $configuration['attribute_id']
+        $configuration['attribute_id'],
+        $markup_percentage
       );
 
       $this->logSuccessfulBucket(
@@ -2050,9 +2053,11 @@ class RateSheetService {
     $discount_information,
     array $ranges,
     int $cumulative_before,
-    int $api_attribute_id
+    int $api_attribute_id,
+    float $markup_percentage = 0.0
   ): array {
 
+    $markup_multiplier = 1 + ($markup_percentage / 100);
     $total_full_rate = (int) $bucket['total_full_rate_billable_transaction'];
     $total_lower_rate = (int) $bucket['total_lower_rate_billable_transaction'];
 
@@ -2129,7 +2134,7 @@ class RateSheetService {
       * Discount applies only to successful/full-rate transactions.
       */
       $success_discount = $success_amount_before_discount * $discount_rate;
-      $success_amount = $success_amount_before_discount - $success_discount;
+      $success_amount = ($success_amount_before_discount - $success_discount) * $markup_multiplier;
       $total_success_amount_before_discount += $success_amount_before_discount;
       $total_success_discount += $success_discount;
       $total_success_amount += $success_amount;
@@ -2146,6 +2151,8 @@ class RateSheetService {
         'discount_percentage' => $discount_percentage,
         'success_amount_before_discount' => round($success_amount_before_discount, 4),
         'discount_amount' => round($success_discount, 4),
+        'markup_percentage' => $markup_percentage,
+        'markup_amount' => round(($success_amount_before_discount - $success_discount) * ($markup_multiplier - 1), 4),
         'success_amount' => round($success_amount, 4),
         'partial_amount' => 0,
         'segment_total_amount' => round($success_amount, 4),
@@ -2160,6 +2167,7 @@ class RateSheetService {
     * Discounts do NOT apply to partial transactions.
     */
     $partial_unit_price = (float) $ranges[0]['partial_unit_price'];
+    $partial_unit_price = (float) $ranges[0]['partial_unit_price'] * $markup_multiplier;
 
     $total_partial_amount =
       $total_lower_rate * $partial_unit_price;
