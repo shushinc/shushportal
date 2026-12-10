@@ -1,0 +1,38 @@
+name: Secret scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Pinned gitleaks release and the sha256 of its linux x64 tarball
+  # (from gitleaks_<version>_checksums.txt on the GitHub release page).
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_TARBALL_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Official binary instead of gitleaks/gitleaks-action, which requires a
+      # paid GITLEAKS_LICENSE for repositories owned by an organization.
+      - name: Install gitleaks
+        run: |
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$tarball" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_TARBALL_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "$tarball" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          rm -f "$tarball" gitleaks
+          gitleaks version
+      # Scans the full git history. Pre-existing findings listed in
+      # .gitleaksignore (DEVOPS-258 backlog) are skipped; any new leak fails the job.
+      - name: Run gitleaks
+        run: gitleaks detect --source . --config .gitleaks.toml --redact -v --no-banner
