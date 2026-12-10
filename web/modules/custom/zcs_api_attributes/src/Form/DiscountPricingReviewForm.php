@@ -85,6 +85,7 @@ class DiscountPricingReviewForm extends FormBase {
         $form['discount_price_' . $key] = [
           '#type' => 'number',
           '#min' => 0,
+          '#max' => 100,
           '#default_value' => ($value['discount_pricing'] ?? ($value['discount_pricing'] ?? 0.000)),
           '#step' => 0.001,
           '#field_prefix' => '%',
@@ -181,6 +182,20 @@ class DiscountPricingReviewForm extends FormBase {
    * {@inheritdoc}
    */
   public function validateForm(array &$form, FormStateInterface $form_state) {
+
+    // Review inputs are disabled; validate the proposal before approval.
+    $discount_data = Json::decode((string) $form_state->getValue('discount_page_data'));
+    if (!is_array($discount_data)) {
+      $form_state->setErrorByName('discount_page_data', $this->t('Invalid discount proposal.'));
+      return;
+    }
+
+    foreach ($discount_data as $attribute_id => $item) {
+      $value = $item['discount_pricing'] ?? NULL;
+      if (!is_numeric($value) || !is_finite((float) $value) || (float) $value < 0 || (float) $value > 100) {
+        $form_state->setErrorByName('discount_page_data', $this->t('Discount for attribute @id must be between 0% and 100%.', ['@id' => $attribute_id]));
+      }
+    }
 
   }
 

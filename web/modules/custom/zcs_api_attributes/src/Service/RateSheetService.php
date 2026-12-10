@@ -2076,10 +2076,24 @@ class RateSheetService {
       
       $discount_data = json_decode($discount_information['page_data'],TRUE);
 
-      if (isset($discount_data[$api_attribute_id]['discount_pricing']) &&
-        is_numeric($discount_data[$api_attribute_id]['discount_pricing'])) {
-        $discount_percentage = (float) $discount_data[$api_attribute_id]['discount_pricing'];
+      if (isset($discount_data[$api_attribute_id]['discount_pricing'])) {
+        $raw_discount = $discount_data[$api_attribute_id]['discount_pricing'];
+        if (!is_numeric($raw_discount)) {
+          throw new \UnexpectedValueException(sprintf(
+            'Invalid approved discount percentage for attribute %d: value must be numeric.',
+            $api_attribute_id
+          ));
+        }
+        $discount_percentage = (float) $raw_discount;
       }
+    }
+
+    if (!is_finite($discount_percentage) || $discount_percentage < 0 || $discount_percentage > 100) {
+      throw new \UnexpectedValueException(sprintf(
+        'Invalid approved discount percentage for attribute %d: %s. Expected 0 to 100.',
+        $api_attribute_id,
+        $discount_percentage
+      ));
     }
 
     $discount_rate = $discount_percentage / 100;
