@@ -86,6 +86,20 @@ class RateSheetService {
   }
 
   /**
+   * Returns the latest Pending history record marking a review cycle.
+   */
+  private function getReviewCycleStartId(int $rate_sheet_id): int {
+    return (int) $this->database->select('rate_sheet_status', 'rss')
+      ->fields('rss', ['id'])
+      ->condition('rate_sheet_id', $rate_sheet_id)
+      ->condition('status_name', 'Pending')
+      ->orderBy('id', 'DESC')
+      ->range(0, 1)
+      ->execute()
+      ->fetchField();
+  }
+
+  /**
      * Returns approvers HTML for a Rate Sheet.
      *
      * Output format:
@@ -108,57 +122,15 @@ class RateSheetService {
      */
   public function getRateSheetApprovers(int $rate_sheet_id): string {
 
-    $query = $this->database->select('rate_sheet_status', 'rss')
-      ->fields('rss', ['id', 'status_name', 'created_by', 'action_log_id'])
+    $rows = $this->database->select('rate_sheet_status', 'rss')
+      ->fields('rss', ['id', 'status_name', 'created_by'])
       ->condition('rate_sheet_id', $rate_sheet_id)
-      ->orderBy('date', 'ASC');
-
-    $rows = $query->execute()->fetchAll();
-
-    if (empty($rows)) {
-      return '<span class="pending">Pending</span><br><span class="pending">Pending</span>';
-    }
-
-    // Filter out rejected statuses where the associated comment has been resolved
-    $filtered_rows = [];
-    foreach ($rows as $row) {
-      // If it's a rejected status with an action_log_id, check if the comment is resolved
-      if (strtoupper($row->status_name) === 'REJECTED' && !empty($row->action_log_id)) {
-        // Check if the associated action_log comment is resolved
-        $comment_solved = $this->database->select('action_log', 'al')
-          ->fields('al', ['solved'])
-          ->condition('id', $row->action_log_id)
-          ->execute()
-          ->fetchField();
-        
-        // Skip this rejected status if the comment has been resolved
-        if ($comment_solved == 1) {
-          continue;
-        }
-      }
-      
-      $filtered_rows[] = $row;
-    }
-
-    // Use filtered rows from here on
-    $rows = $filtered_rows;
-
-    if (empty($rows)) {
-      return '<span class="pending">Pending</span><br><span class="pending">Pending</span>';
-    }
-
-    // Only creation record
-    if (count($rows) === 1 && strtoupper($rows[0]->status_name) === 'PENDING') {
-      return '<span class="pending">Pending</span><br><span class="pending">Pending</span>';
-    }
-
-    // Remove initial PENDING
-    if (strtoupper($rows[0]->status_name) === 'PENDING') {
-      array_shift($rows);
-    }
-
-    // Last two relevant
-    $rows = array_slice(array_reverse($rows), 0, 2);
+      ->condition('id', $this->getReviewCycleStartId($rate_sheet_id), '>')
+      ->condition('status_name', ['Approved', 'Rejected'], 'IN')
+      ->orderBy('id', 'DESC')
+      ->range(0, 2)
+      ->execute()
+      ->fetchAll();
 
     $statuses = [];
 
@@ -2487,6 +2459,7 @@ class RateSheetService {
           ->fields('rss', ['id'])
           ->condition('rate_sheet_id', $rate_sheet_id)
           ->condition('status_name', 'Approved')
+          ->condition('id', $this->getReviewCycleStartId($rate_sheet_id), '>')
           ->countQuery()
           ->execute()
           ->fetchField();
