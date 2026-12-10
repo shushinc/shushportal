@@ -642,3 +642,14 @@ body.pricing-rate-sheet-list table.attributes-table tr td:first-child {
       transition: none;
     }
   }
+
+/* Keep long rate sheet names within their existing table column. */
+.attributes-table .rate-sheet-list-name {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

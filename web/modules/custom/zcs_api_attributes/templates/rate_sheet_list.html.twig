@@ -24,7 +24,7 @@
           {% set rate_sheet_status = sheet_info.status|lower %}
 
           <tr>
-            <td>{{ sheet_info.name }}</td>
+            <td><span class="rate-sheet-list-name" title="{{ sheet_info.name|e('html_attr') }}">{{ sheet_info.name }}</span></td>
             <td>{{ sheet_info.currency }}</td>
             <td>{{ sheet_info.effective_date }}</td>
             <td>{{ sheet_info.markup_retail }}</td>
