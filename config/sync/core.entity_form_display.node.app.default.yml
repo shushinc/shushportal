@@ -12,6 +12,7 @@ dependencies:
     - field.field.node.app.field_consumer_id
     - field.field.node.app.field_expiry_date
     - field.field.node.app.field_gateway
+    - field.field.node.app.field_jwks
     - field.field.node.app.field_jwt
     - field.field.node.app.field_jwt_key
     - field.field.node.app.field_redirect_url
@@ -103,6 +104,14 @@ content:
     region: content
     settings:
       size: 60
+      placeholder: ''
+    third_party_settings: {  }
+  field_jwks:
+    type: string_textarea
+    weight: 139
+    region: content
+    settings:
+      rows: 5
       placeholder: ''
     third_party_settings: {  }
   field_jwt:

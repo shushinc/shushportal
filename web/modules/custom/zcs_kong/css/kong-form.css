@@ -1,0 +1,93 @@
+.zcs-kong-key-create-form .zcs_validation_message {
+  color: #d93025;
+  font-size: 13px;
+  margin-top: 5px;
+}
+
+button.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ui-dialog .ui-dialog-buttonpane .ui-dialog-buttonset.form-actions button.is-disabled {
+    font-family: "Poppins", sans-serif;
+    font-weight: 500;
+    text-transform: capitalize;
+    font-size: 14px;
+    min-width: -moz-fit-content;
+    min-width: fit-content;
+    background-color: rgba(118, 118, 118, 0.3);
+    border: 2px solid rgba(118, 118, 118, 0.3);
+    color: rgba(118, 118, 118, 0.3);
+    border-radius: 10px;
+    padding: 10px 15px;
+    margin: 20px auto;
+}
+/* JWKS tooltip icon */
+.jwks-tooltip {
+    position: relative;
+    display: inline-block;
+    margin-left: 5px;
+    color: #168eea;
+    cursor: pointer;
+    font-size: 16px;
+    vertical-align: middle;
+}
+
+/* Tooltip */
+.jwks-tooltip::after {
+    content: attr(data-tooltip);
+
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 8px);
+
+    width: 220px;
+    box-sizing: border-box;
+    padding: 8px 10px;
+
+    background: #222;
+    color: #fff;
+
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.4;
+    text-align: left;
+
+    border-radius: 6px;
+
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+
+    z-index: 999999;
+    white-space: normal;
+    overflow-wrap: break-word;
+
+    transition: opacity 0.2s ease;
+}
+
+/* Arrow */
+.jwks-tooltip::before {
+    content: "";
+    position: absolute;
+
+    left: 6px;
+    bottom: calc(100% + 1px);
+
+    border: 6px solid transparent;
+    border-top-color: #222;
+
+    visibility: hidden;
+    opacity: 0;
+    z-index: 999999;
+}
+
+/* Hover */
+.jwks-tooltip:hover::after,
+.jwks-tooltip:hover::before,
+.jwks-tooltip:focus::after,
+.jwks-tooltip:focus::before {
+    visibility: visible;
+    opacity: 1;
+}

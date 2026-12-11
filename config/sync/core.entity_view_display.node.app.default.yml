@@ -12,6 +12,7 @@ dependencies:
     - field.field.node.app.field_consumer_id
     - field.field.node.app.field_expiry_date
     - field.field.node.app.field_gateway
+    - field.field.node.app.field_jwks
     - field.field.node.app.field_jwt
     - field.field.node.app.field_jwt_key
     - field.field.node.app.field_redirect_url
@@ -110,6 +111,13 @@ content:
       link_to_entity: false
     third_party_settings: {  }
     weight: 115
+    region: content
+  field_jwks:
+    type: basic_string
+    label: above
+    settings: {  }
+    third_party_settings: {  }
+    weight: 119
     region: content
   field_jwt:
     type: basic_string

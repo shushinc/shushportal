@@ -43,3 +43,73 @@ function zcs_kong_uninstall() {
     $menu_item->delete();
   }
 }
+
+
+/**
+ * Change TTL option from 170 days to 270 days.
+ */
+function zcs_kong_update_10001() {
+  $database = \Drupal::database();
+
+  $old_value = '14688000';
+  $new_value = '23328000';
+
+  // 1. Update existing node field values.
+  $tables = [
+    'node__field_ttl',
+    'node_revision__field_ttl',
+  ];
+
+  foreach ($tables as $table) {
+    if (
+      $database->schema()->tableExists($table) &&
+      $database->schema()->fieldExists($table, 'field_ttl_value')
+    ) {
+      $updated = $database->update($table)
+        ->fields([
+          'field_ttl_value' => $new_value,
+        ])
+        ->condition('field_ttl_value', $old_value)
+        ->execute();
+
+      \Drupal::logger('zcs_kong')->notice(
+        'Updated @count records in @table.',
+        [
+          '@count' => $updated,
+          '@table' => $table,
+        ]
+      );
+    }
+  }
+
+  // 2. Update field storage configuration.
+  $config = \Drupal::configFactory()->getEditable(
+    'field.storage.node.field_ttl'
+  );
+
+  $allowed_values = $config->get('settings.allowed_values');
+
+  $found = FALSE;
+
+  foreach ($allowed_values as &$item) {
+    if ((string) $item['value'] === $old_value) {
+      $item['value'] = $new_value;
+      $item['label'] = '270 Days';
+      $found = TRUE;
+    }
+  }
+  unset($item);
+
+  if (!$found) {
+    throw new \Drupal\Core\Utility\UpdateException(
+      'The existing 170 Days option was not found.'
+    );
+  }
+
+  $config->set('settings.allowed_values', $allowed_values);
+  $config->save(TRUE);
+
+  // 3. Rebuild caches.
+  drupal_flush_all_caches();
+}
+

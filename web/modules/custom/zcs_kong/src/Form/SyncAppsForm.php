@@ -367,12 +367,30 @@ class SyncAppsForm extends FormBase {
       $redirect_uri_value = $node->field_redirect_url->value;
       $redirect_uris      = !empty($redirect_uri_value) ? (array) $redirect_uri_value: [];
 
+      
+      $tags = !empty($node->field_tag->value) ? [$node->field_tag->value] : [];
+      // Default to application tags.
+      $formatted_jwks = $tags;
+      // Add JWKS URL if available.
+      $jwks = $node->get('field_jwks')->value;
+      if (!empty($jwks) && str_starts_with($jwks, 'client-jwks-uri:')) {
+        $jwks_url = rawurldecode(
+          substr($jwks, strlen('client-jwks-uri:'))
+        );
+
+        // Add only a valid JWKS URL.
+        if (filter_var($jwks_url, FILTER_VALIDATE_URL) &&
+            in_array(parse_url($jwks_url, PHP_URL_SCHEME), ['http', 'https'], TRUE)) {
+          $formatted_jwks[] = 'client-jwks-uri:' . rawurlencode($jwks_url);
+        }
+      }
+      
       $kong_app = [
         'name'          => $node->getTitle(),
         'client_id'     => $node->field_client_id->value,
         'client_secret' => $node->field_client_secret->value,
         'created_at'    => time(),
-        'tags'          => !empty($node->field_tag->value) ? [$node->field_tag->value] : [],
+        'tags'          => $formatted_jwks,
         'redirect_uris' => $redirect_uris,  // FIX: always an array
       ];
 
