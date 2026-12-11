@@ -85,7 +85,7 @@ final class UpdateKeyForm extends FormBase {
         '#title' => $this->t('Select Client'),
         '#options' => $client_groups,
         '#required' => TRUE,
-        '#default_value' => $consumer_ids,
+        '#default_value' => $app->get('field_consumer_id')->value,
         '#attributes' => ['disabled' => 'disabled'],
       ]; 
     }
