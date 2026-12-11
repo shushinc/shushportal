@@ -1,0 +1,19 @@
+uuid: f85417b4-aea3-4201-8ec5-d25786d32745
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.node.field_jwks
+    - node.type.app
+id: node.app.field_jwks
+field_name: field_jwks
+entity_type: node
+bundle: app
+label: JWKS
+description: ''
+required: false
+translatable: false
+default_value: {  }
+default_value_callback: ''
+settings: {  }
+field_type: string_long
