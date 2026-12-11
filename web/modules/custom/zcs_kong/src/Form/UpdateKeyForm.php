@@ -59,6 +59,7 @@ final class UpdateKeyForm extends FormBase {
    
     $app_id = $this->request->get('id');
    // $consumer_id = $this->request->get('id');
+      $app = Node::load($app_id);
 
     if (\Drupal::currentUser()->hasRole('carrier_admin') || \Drupal::currentUser()->hasRole('administrator')) {
       $group_type = 'partner';
@@ -79,7 +80,7 @@ final class UpdateKeyForm extends FormBase {
         '#title' => $this->t('Select Client'),
         '#options' => $client_groups,
         '#required' => TRUE,
-        '#default_value' => $consumer_ids,
+        '#default_value' => $app->get('field_consumer_id')->value,
         '#attributes' => ['disabled' => 'disabled'],
       ]; 
     }
@@ -113,6 +114,16 @@ final class UpdateKeyForm extends FormBase {
       '#description' => $this->t('Limit upto 15 characters.'),
       '#default_value' => $app->get('field_tag')->value ?? '',
       // '#attributes' => ['readonly' => 'readonly'],
+    ];
+
+    $form['redirect_uri'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Redirect URIs'),
+      '#default_value' => $app->get('field_redirect_url')->value,
+      '#attributes' => [
+          'disabled' => 'disabled',
+          'style' => 'background-color: var(--bs-secondary-bg);',
+        ],
     ];
     $form['kong_key_ttl'] = [
       '#type' => 'select',
