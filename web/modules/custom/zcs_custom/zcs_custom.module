@@ -80,17 +80,13 @@ function zcs_custom_preprocess_page(array &$variables) {
 
   // Custom logo uploaded via Appearance > Settings.
   if (!$settings->get('logo.use_default') && !empty($settings->get('logo.path'))) {
-
     $logo_path = $settings->get('logo.path');
-
-    $logo_url = \Drupal::service('file_url_generator')
-      ->generateAbsoluteString($logo_path);
   }
   else {
     // Default theme logo.
-    $logo_url = $theme->getLogo();
+    $logo_path = $theme->getLogo();
   }
-
+  $logo_url = \Drupal::service('file_url_generator')->generateAbsoluteString($logo_path);
   $variables['site_logo_url'] = $logo_url;
 
   // Debug.
