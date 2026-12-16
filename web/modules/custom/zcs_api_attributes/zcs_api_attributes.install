@@ -1676,3 +1676,22 @@ function zcs_api_attributes_update_9025(): void {
     'primary key' => ['source_bucket_id'],
   ]);
 }
+
+/**
+ * Widen the discount client name to match the group label length.
+ */
+function zcs_api_attributes_update_9026(): void {
+  $schema = \Drupal::database()->schema();
+
+  if (!$schema->fieldExists('discount_pricing_page_data', 'client_name')) {
+    return;
+  }
+
+  $schema->changeField('discount_pricing_page_data', 'client_name', 'client_name', [
+    'type' => 'varchar',
+    'length' => 255,
+    'not null' => TRUE,
+    'default' => '',
+    'description' => 'Client Name.',
+  ]);
+}
