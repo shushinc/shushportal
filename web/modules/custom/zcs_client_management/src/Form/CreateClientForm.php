@@ -505,6 +505,7 @@ class CreateClientForm extends FormBase {
     if ($username) {
       $form_state->setError($form['contact_name'], $this->t('This username is already registered or has an active invitation. Please verify their details and try again.'));
     }
+    \Drupal\zcs_client_management\RateSheetSelection::validate($form['rate_sheets'], $form_state);
    }
 
   /**

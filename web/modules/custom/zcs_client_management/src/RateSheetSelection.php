@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\zcs_client_management;
 
+use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Form\FormStateInterface;
 
 /**
@@ -15,36 +16,26 @@ use Drupal\Core\Form\FormStateInterface;
 final class RateSheetSelection {
 
   /**
+   * Rate sheet statuses that may receive a new client link.
+   *
+   * Pending stays linkable because sheet and link are approved in parallel;
+   * Draft, Rejected and Cancelled sheets would never price.
+   */
+  private const LINKABLE_SHEET_STATUSES = ['Approved', 'Pending'];
+
+  /**
    * Builds the related rate sheets table and client-side selector.
    */
   public static function build($title, ?int $client_id = NULL): array {
-    $database = \Drupal::database();
-    $sheets = $database->select('rate_sheet', 'rs')
+    $statuses = self::statusNames();
+    $links = self::latestLinks($client_id);
+
+    $query = \Drupal::database()->select('rate_sheet', 'rs')
       ->fields('rs', ['id', 'name', 'effective_date'])
-      ->orderBy('name', 'ASC')
-      ->execute()
-      ->fetchAll();
-
-    $statuses = $database->select('rate_sheet_status_lookup', 'lookup')
-      ->fields('lookup', ['id', 'status_name'])
-      ->execute()
-      ->fetchAllKeyed();
-
-    $links = [];
-    if ($client_id) {
-      $records = $database->select('client_rate_sheet', 'crs')
-        ->fields('crs', ['id', 'rate_sheet_id', 'active', 'rate_sheet_client_status_id'])
-        ->condition('client_id', $client_id)
-        ->orderBy('id', 'DESC')
-        ->execute()
-        ->fetchAll();
-
-      foreach ($records as $record) {
-        if (!isset($links[$record->rate_sheet_id])) {
-          $links[$record->rate_sheet_id] = $record;
-        }
-      }
-    }
+      ->orderBy('name', 'ASC');
+    $sheets = self::restrictToAllowed($query, $links, $statuses)
+      ? $query->execute()->fetchAll()
+      : [];
 
     $available = [];
     $selected = [];
@@ -146,54 +137,69 @@ final class RateSheetSelection {
 
   /**
    * Returns submitted selected IDs, enforcing the available sheet list.
+   *
+   * Only sheets that exist and are linkable, or that the client already
+   * holds, are returned. Run validate() first so refused IDs are reported.
    */
-  public static function selectedIds(FormStateInterface $form_state): array {
-    $raw = $form_state->getValue(['rate_sheets', 'selected_ids']);
-    $decoded = is_string($raw) ? json_decode($raw, TRUE) : NULL;
-    if (!is_array($decoded) || !array_is_list($decoded)) {
-      return [];
-    }
-    // Reject unexpected nested data, rather than allowing PHP type coercion.
-    $ids = [];
-    foreach ($decoded as $value) {
-      if ((is_int($value) || (is_string($value) && ctype_digit($value))) && (int) $value > 0) {
-        $ids[] = (int) $value;
-      }
-    }
-    $ids = array_values(array_unique($ids));
+  public static function selectedIds(FormStateInterface $form_state, ?int $client_id = NULL): array {
+    $ids = self::submittedIds($form_state);
     if (!$ids) {
       return [];
     }
-    return array_map('intval', \Drupal::database()->select('rate_sheet', 'rs')
+    $query = \Drupal::database()->select('rate_sheet', 'rs')
       ->fields('rs', ['id'])
-      ->condition('id', $ids, 'IN')
+      ->condition('rs.id', $ids, 'IN');
+    if (!self::restrictToAllowed($query, self::latestLinks($client_id), self::statusNames())) {
+      return [];
+    }
+    return array_map('intval', $query->execute()->fetchCol());
+  }
+
+  /**
+   * Refuses submitted rate sheets that cannot receive a new link.
+   *
+   * @param array $element
+   *   The rate_sheets form element, used as the error target.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   * @param int|null $client_id
+   *   The client being edited, or NULL when creating one.
+   */
+  public static function validate(array $element, FormStateInterface $form_state, ?int $client_id = NULL): void {
+    $ids = self::submittedIds($form_state);
+    if (!$ids) {
+      return;
+    }
+    $refused = array_values(array_diff($ids, self::selectedIds($form_state, $client_id)));
+    if (!$refused) {
+      return;
+    }
+    // IDs that do not exist are ignored, as before.
+    $names = \Drupal::database()->select('rate_sheet', 'rs')
+      ->fields('rs', ['name'])
+      ->condition('rs.id', $refused, 'IN')
+      ->orderBy('name', 'ASC')
       ->execute()
-      ->fetchCol());
+      ->fetchCol();
+    if ($names) {
+      $form_state->setError($element, t('These rate sheets cannot be linked because they are not Approved or Pending: @names.', [
+        '@names' => implode(', ', $names),
+      ]));
+    }
   }
 
   /**
    * Applies staged changes, guarding locked statuses on the server.
    */
   public static function save(int $client_id, FormStateInterface $form_state, int $user_id): void {
-    $selected = self::selectedIds($form_state);
+    $selected = self::selectedIds($form_state, $client_id);
     $database = \Drupal::database();
     $service = \Drupal::service('zcs_api_attributes.rate_sheet_service');
     $approved_id = $service->getRateStatusId('Approved');
     $rejected_id = $service->getRateStatusId('Rejected');
     $pending_id = $service->getRateStatusId('Pending');
 
-    $records = $database->select('client_rate_sheet', 'crs')
-      ->fields('crs', ['id', 'rate_sheet_id', 'active', 'rate_sheet_client_status_id'])
-      ->condition('client_id', $client_id)
-      ->orderBy('id', 'DESC')
-      ->execute()
-      ->fetchAll();
-    $links = [];
-    foreach ($records as $record) {
-      if (!isset($links[$record->rate_sheet_id])) {
-        $links[$record->rate_sheet_id] = $record;
-      }
-    }
+    $links = self::latestLinks($client_id);
 
     $ids = array_unique(array_merge(array_keys($links), $selected));
     foreach ($ids as $id) {
@@ -257,6 +263,98 @@ final class RateSheetSelection {
         \Drupal::messenger()->addError(t('Could not update related rate sheet @sheet.', ['@sheet' => $id]));
       }
     }
+  }
+
+  /**
+   * Decodes the submitted selection into unique positive integer IDs.
+   */
+  private static function submittedIds(FormStateInterface $form_state): array {
+    $raw = $form_state->getValue(['rate_sheets', 'selected_ids']);
+    $decoded = is_string($raw) ? json_decode($raw, TRUE) : NULL;
+    if (!is_array($decoded) || !array_is_list($decoded)) {
+      return [];
+    }
+    // Reject unexpected nested data, rather than allowing PHP type coercion.
+    $ids = [];
+    foreach ($decoded as $value) {
+      if ((is_int($value) || (is_string($value) && ctype_digit($value))) && (int) $value > 0) {
+        $ids[] = (int) $value;
+      }
+    }
+    return array_values(array_unique($ids));
+  }
+
+  /**
+   * Returns status names keyed by rate_sheet_status_lookup ID.
+   */
+  private static function statusNames(): array {
+    return \Drupal::database()->select('rate_sheet_status_lookup', 'lookup')
+      ->fields('lookup', ['id', 'status_name'])
+      ->execute()
+      ->fetchAllKeyed();
+  }
+
+  /**
+   * Returns the latest client_rate_sheet record per rate sheet for a client.
+   */
+  private static function latestLinks(?int $client_id): array {
+    if (!$client_id) {
+      return [];
+    }
+    $records = \Drupal::database()->select('client_rate_sheet', 'crs')
+      ->fields('crs', ['id', 'rate_sheet_id', 'active', 'rate_sheet_client_status_id'])
+      ->condition('client_id', $client_id)
+      ->orderBy('id', 'DESC')
+      ->execute()
+      ->fetchAll();
+
+    $links = [];
+    foreach ($records as $record) {
+      if (!isset($links[$record->rate_sheet_id])) {
+        $links[$record->rate_sheet_id] = $record;
+      }
+    }
+    return $links;
+  }
+
+  /**
+   * Limits a rate_sheet query (alias "rs") to sheets the form may select.
+   *
+   * A sheet is allowed when its status is linkable, or when the client
+   * already holds it (active link, or an Approved/Rejected link, which is
+   * locked). Held sheets stay visible whatever the sheet status, so existing
+   * links are never hidden or refused.
+   *
+   * @return bool
+   *   FALSE when no sheet can match, so the caller can skip the query.
+   */
+  private static function restrictToAllowed(SelectInterface $query, array $links, array $statuses): bool {
+    $linkable = array_map('intval', array_keys(array_intersect($statuses, self::LINKABLE_SHEET_STATUSES)));
+
+    $held = [];
+    foreach ($links as $sheet_id => $link) {
+      $status = (string) ($statuses[$link->rate_sheet_client_status_id] ?? 'Pending');
+      if ((int) $link->active === 1 || in_array($status, ['Approved', 'Rejected'], TRUE)) {
+        $held[] = (int) $sheet_id;
+      }
+    }
+
+    if (!$linkable && !$held) {
+      return FALSE;
+    }
+    $allowed = $query->orConditionGroup();
+    if ($linkable) {
+      $allowed->condition('rs.rate_sheet_status_id', $linkable, 'IN');
+      if (in_array('Pending', self::LINKABLE_SHEET_STATUSES, TRUE)) {
+        // Mirrors RateSheetService::getRateSheetStatus(): no status is Pending.
+        $allowed->isNull('rs.rate_sheet_status_id');
+      }
+    }
+    if ($held) {
+      $allowed->condition('rs.id', $held, 'IN');
+    }
+    $query->condition($allowed);
+    return TRUE;
   }
 
 }

@@ -375,6 +375,7 @@ final class EditClientForm extends FormBase {
   public function validateForm(array &$form, FormStateInterface $form_state): void {
     // @todo Validate the form here.
     // @endcode
+    \Drupal\zcs_client_management\RateSheetSelection::validate($form['rate_sheets'], $form_state, (int) $this->request->get('id'));
   }
 
   /**
