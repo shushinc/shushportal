@@ -1,0 +1,48 @@
+<?php
+
+/**
+ * @file
+ * Moriarty analytics dashboard.
+ */
+
+use Drupal\block\BlockInterface;
+use Drupal\Core\Access\AccessResult;
+use Drupal\Core\Routing\RouteMatchInterface;
+use Drupal\Core\Session\AccountInterface;
+
+/**
+ * Implements hook_help().
+ */
+function moriarty_analytics_help($route_name, RouteMatchInterface $route_match) {
+  if ($route_name === 'help.page.moriarty_analytics') {
+    return '<p>' . t('Shows the analytics dashboard at /analytics-dashboard. Data comes from the analytics REST export Views; settings are under Configuration » Web services » Moriarty analytics.') . '</p>';
+  }
+  return NULL;
+}
+
+/**
+ * Implements hook_theme().
+ */
+function moriarty_analytics_theme($existing, $type, $theme, $path) {
+  return [
+    'moriarty_analytics_dashboard' => [
+      'variables' => [
+        'title' => NULL,
+      ],
+    ],
+  ];
+}
+
+/**
+ * Implements hook_block_access().
+ *
+ * The dashboard template prints its own "Analytics" heading, so hide the
+ * theme's page title block on that route.
+ */
+function moriarty_analytics_block_access(BlockInterface $block, $operation, AccountInterface $account) {
+  if ($operation === 'view' && $block->getPluginId() === 'page_title_block') {
+    $on_dashboard = \Drupal::routeMatch()->getRouteName() === 'moriarty_analytics.dashboard';
+    return AccessResult::forbiddenIf($on_dashboard)->addCacheContexts(['route.name']);
+  }
+  return AccessResult::neutral();
+}

@@ -46,6 +46,7 @@ module:
   menu_ui: 0
   metabase: 0
   mimemail: 0
+  moriarty_analytics: 0
   mysql: 0
   node: 0
   options: 0

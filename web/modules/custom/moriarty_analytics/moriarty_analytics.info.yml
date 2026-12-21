@@ -1,0 +1,10 @@
+name: 'Moriarty Analytics'
+type: module
+description: 'Analytics dashboard page at /analytics-dashboard, fed by the analytics REST export Views.'
+package: Custom
+core_version_requirement: ^10 || ^11
+configure: moriarty_analytics.settings
+dependencies:
+  - drupal:rest
+  - drupal:serialization
+  - drupal:views
