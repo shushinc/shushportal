@@ -1,0 +1,15 @@
+moriarty_analytics.dashboard:
+  path: '/analytics-dashboard'
+  defaults:
+    _controller: '\Drupal\moriarty_analytics\Controller\DashboardController::build'
+    _title: 'Analytics'
+  requirements:
+    _permission: 'view moriarty analytics dashboard'
+
+moriarty_analytics.settings:
+  path: '/admin/config/services/moriarty-analytics'
+  defaults:
+    _form: '\Drupal\moriarty_analytics\Form\SettingsForm'
+    _title: 'Moriarty analytics'
+  requirements:
+    _permission: 'administer moriarty analytics'

@@ -1,0 +1,12 @@
+endpoint_all: /api/moriarty/analytics/all
+endpoint_mine: /api/moriarty/analytics/mine
+currency: GBP
+timezone: UTC
+exclude_partner: '^shush'
+exclude_no_partner: true
+server_page_size: 1000
+max_pages: 200
+chunk_days: 7
+default_period: 7d
+theme: auto
+page_size: 25
