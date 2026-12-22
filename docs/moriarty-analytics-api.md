@@ -58,9 +58,11 @@ Each record has exactly these 12 keys:
 
 Edit the View in the UI on a local site, then `drush cex` and commit the two
 `views.view.moriarty_analytics_*.yml` files. Keep the role access on `/all`
-and the Partner-group relationships plus "User ID from logged in user"
-contextual filter on `/mine`: they are what keeps one client from reading
-another client's billing data.
+and the Partner-group relationships plus the "User: Current" (`uid_current`)
+filter on `/mine`: they are what keeps one client from reading another
+client's billing data. Do not replace that filter with a contextual filter
+(e.g. "User ID from logged in user"): Views adds an optional path argument for
+every contextual filter, so `/mine/all` or `/mine/<uid>` would override it.
 
 ## Verifying totals against the database
 
