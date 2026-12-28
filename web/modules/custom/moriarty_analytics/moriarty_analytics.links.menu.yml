@@ -1,0 +1,5 @@
+moriarty_analytics.settings:
+  title: 'Moriarty analytics'
+  description: 'Currency, timezone, exclusions and paging for the analytics dashboard.'
+  parent: system.admin_config_services
+  route_name: moriarty_analytics.settings

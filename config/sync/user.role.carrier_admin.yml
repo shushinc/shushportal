@@ -3,6 +3,7 @@ langcode: en
 status: true
 dependencies:
   module:
+    - moriarty_analytics
     - zcs_apis
 id: carrier_admin
 label: 'Carrier Admin'
@@ -12,4 +13,5 @@ permissions:
   - 'access user invite'
   - 'access user profiles'
   - 'administer users'
+  - 'view moriarty analytics dashboard'
   - 'view user email addresses'

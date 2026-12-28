@@ -1,0 +1,91 @@
+{#
+/**
+ * @file
+ * Moriarty analytics dashboard shell. js/dashboard.js fills it in.
+ *
+ * Data comes from the Views REST exports /api/moriarty/analytics/all and
+ * /mine. Access to the data is enforced by those Views, not by this page.
+ *
+ * Available variables:
+ * - title: Page heading.
+ */
+#}
+<div id="mx-analytics" data-mx-theme="light">
+  <div class="mx-ph">
+    <div class="mx-ph-t">
+      <h1>{{ title }}</h1>
+      <p id="mx-intro">{{ 'Loading your analytics…'|t }}</p>
+    </div>
+    <div class="mx-acts">
+      <div class="mx-seg" role="group" aria-label="{{ 'Period'|t }}" id="mx-period">
+        <button type="button" data-p="24h">{{ 'Last 24 hours'|t }}</button>
+        <button type="button" data-p="7d" class="on" aria-pressed="true">{{ 'Last 7 days'|t }}</button>
+        <button type="button" data-p="30d">{{ 'Last 30 days'|t }}</button>
+        <button type="button" data-p="custom">{{ 'Custom'|t }}</button>
+      </div>
+      <button type="button" class="mx-btn" id="mx-csv">
+        <svg class="mx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>{{ 'Export CSV'|t }}
+      </button>
+    </div>
+  </div>
+
+  <div class="mx-custom" id="mx-custom" hidden>
+    <label>{{ 'From'|t }}<input type="date" id="mx-from" class="mx-input"></label>
+    <label>{{ 'To'|t }}<input type="date" id="mx-to" class="mx-input"></label>
+    <button type="button" class="mx-btn mx-pri" id="mx-apply">{{ 'Apply dates'|t }}</button>
+    <span class="mx-meta" id="mx-tzhint"></span>
+  </div>
+
+  <div class="mx-alert" id="mx-alert" role="alert" hidden></div>
+  <div class="mx-note" id="mx-note" hidden></div>
+
+  <div class="mx-kpis" id="mx-kpis" aria-live="polite"></div>
+
+  <div class="mx-ovgrid">
+    <div class="mx-msel" id="mx-msel" role="group" aria-label="{{ 'Choose chart metric'|t }}"></div>
+
+    <section class="mx-panel" aria-labelledby="mx-ctitle">
+      <div class="mx-ph2">
+        <div>
+          <div class="mx-lbl" id="mx-ctitle"></div>
+          <div class="mx-cval" id="mx-cval"></div>
+        </div>
+        <span class="mx-sp"></span>
+        <span class="mx-lbl mx-hint">{{ 'Hover or use ← → keys'|t }}</span>
+      </div>
+      <div class="mx-chips" id="mx-chips">
+        <span class="mx-chip">{{ 'Client:'|t }} <select id="mx-f-partner" aria-label="{{ 'Client'|t }}"></select><b id="mx-scope-lock" hidden></b></span>
+        <span class="mx-chip">{{ 'Customer:'|t }} <select id="mx-f-client" aria-label="{{ 'Customer'|t }}"></select></span>
+        <span class="mx-chip">{{ 'Carrier:'|t }} <select id="mx-f-carrier" aria-label="{{ 'Carrier'|t }}"></select></span>
+        <span class="mx-chip">{{ 'API:'|t }} <select id="mx-f-attribute" aria-label="{{ 'API'|t }}"></select></span>
+        <button type="button" class="mx-chip mx-add" id="mx-clear" hidden>{{ 'Clear filters'|t }}</button>
+      </div>
+      <div class="mx-dtabs" role="tablist" id="mx-tabs">
+        <button type="button" role="tab" class="mx-tab on" aria-selected="true" data-d="total">{{ 'Total'|t }}</button>
+        <button type="button" role="tab" class="mx-tab" aria-selected="false" data-d="attribute">{{ 'By API'|t }}</button>
+        <button type="button" role="tab" class="mx-tab" aria-selected="false" data-d="partner">{{ 'By client'|t }}</button>
+        <button type="button" role="tab" class="mx-tab" aria-selected="false" data-d="client">{{ 'By customer'|t }}</button>
+        <button type="button" role="tab" class="mx-tab" aria-selected="false" data-d="carrier">{{ 'By carrier'|t }}</button>
+      </div>
+      <div class="mx-pb">
+        <div class="mx-legend" id="mx-legend"></div>
+        <div class="mx-chart" id="mx-chart" tabindex="0"></div>
+        <details class="mx-details" id="mx-details">
+          <summary>{{ 'View chart data as a table'|t }}</summary>
+          <div class="mx-scroll"><table id="mx-chart-table"></table></div>
+        </details>
+      </div>
+      <div class="mx-scroll"><table id="mx-breakdown"></table></div>
+    </section>
+  </div>
+
+  <section class="mx-panel mx-records" aria-labelledby="mx-rec-h">
+    <div class="mx-ph2">
+      <h2 id="mx-rec-h">{{ 'Records'|t }}</h2>
+      <span class="mx-sp"></span>
+      <span class="mx-meta" id="mx-count"></span>
+    </div>
+    <div class="mx-scroll"><table id="mx-records"></table></div>
+    <div class="mx-pager" id="mx-pager"></div>
+  </section>
+</div>

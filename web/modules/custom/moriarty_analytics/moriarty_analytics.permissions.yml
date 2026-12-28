@@ -1,0 +1,7 @@
+view moriarty analytics dashboard:
+  title: 'View the Moriarty analytics dashboard'
+  description: 'Open the page at /analytics-dashboard. Which records a user sees is decided by the analytics REST export Views.'
+
+administer moriarty analytics:
+  title: 'Administer Moriarty analytics settings'
+  restrict access: true

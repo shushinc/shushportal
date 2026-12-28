@@ -1,0 +1,11 @@
+dashboard:
+  version: VERSION
+  css:
+    component:
+      css/dashboard.css: {}
+  js:
+    js/dashboard.js: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once

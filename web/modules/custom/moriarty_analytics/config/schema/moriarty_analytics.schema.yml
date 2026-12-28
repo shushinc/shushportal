@@ -1,0 +1,40 @@
+moriarty_analytics.settings:
+  type: config_object
+  label: 'Moriarty analytics settings'
+  mapping:
+    endpoint_all:
+      type: string
+      label: 'All-clients REST export path'
+    endpoint_mine:
+      type: string
+      label: 'Own-client REST export path'
+    currency:
+      type: string
+      label: 'ISO 4217 currency code for Est. revenue'
+    timezone:
+      type: string
+      label: 'Reporting timezone (IANA name, empty = viewer''s own)'
+    exclude_partner:
+      type: string
+      label: 'Regular expression of partner names to leave out (case-insensitive)'
+    exclude_no_partner:
+      type: boolean
+      label: 'Leave out records with no partner'
+    server_page_size:
+      type: integer
+      label: 'Items per page of the REST export Views pager'
+    max_pages:
+      type: integer
+      label: 'Maximum pages fetched per date chunk'
+    chunk_days:
+      type: integer
+      label: 'Days per request chunk'
+    default_period:
+      type: string
+      label: 'Default period'
+    theme:
+      type: string
+      label: 'Colour theme'
+    page_size:
+      type: integer
+      label: 'Records per table page'
