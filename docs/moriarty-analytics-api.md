@@ -66,54 +66,6 @@ every contextual filter, so `/mine/all` or `/mine/<uid>` would override it.
 
 ## Verifying totals against the database
 
-This read-only query (MySQL) returns the same totals as the dashboard's KPI
-strip for **Last 24 hours**: the window runs from the top of the next hour
-back 24 hours (UTC), latency is volume-weighted, and records with no partner
-or with a test partner whose name starts with `shush` are excluded, as the
-dashboard does. Run it in the same hour you look at the dashboard.
-
-```sql
-SELECT
-  COUNT(*)                                        AS records,
-  SUM(CAST(REPLACE(REPLACE(TRIM(rev.field_est_revenue_value), ',', ''), '£', '') AS DECIMAL(14,2))) AS est_revenue_gbp,
-  SUM(vol.field_api_volume_in_mil_value)          AS api_volume,
-  SUM(fb.field_success_api_volume_in_mil_value)   AS full_billable,
-  SUM(hb.field_404_api_volume_in_mil_value)       AS half_billable,
-  SUM(nb.field_error_api_volume_in_mil_value)     AS no_billable,
-  ROUND(100 * SUM(fb.field_success_api_volume_in_mil_value + hb.field_404_api_volume_in_mil_value)
-        / NULLIF(SUM(fb.field_success_api_volume_in_mil_value + hb.field_404_api_volume_in_mil_value
-                     + nb.field_error_api_volume_in_mil_value), 0), 1) AS billable_share_pct,
-  ROUND(SUM(CASE WHEN lat.field_average_api_latency_in_mil_value > 0
-                 THEN lat.field_average_api_latency_in_mil_value * GREATEST(COALESCE(vol.field_api_volume_in_mil_value,0), 1) END)
-      / NULLIF(SUM(CASE WHEN lat.field_average_api_latency_in_mil_value > 0
-                 THEN GREATEST(COALESCE(vol.field_api_volume_in_mil_value,0), 1) END), 0)) AS avg_latency_ms
-FROM node_field_data n
-CROSS JOIN (
-  SELECT DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:00:00') + INTERVAL 1 HOUR  AS end_utc,
-         DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:00:00') - INTERVAL 23 HOUR AS start_utc
-) p
-JOIN node__field_date d                              ON d.entity_id = n.nid AND d.deleted = 0
-LEFT JOIN node__field_end_customer ec                ON ec.entity_id = n.nid AND ec.deleted = 0
-LEFT JOIN taxonomy_term_field_data cust              ON cust.tid = ec.field_end_customer_target_id
-LEFT JOIN node__field_partner pa                     ON pa.entity_id = n.nid AND pa.deleted = 0
-LEFT JOIN groups_field_data grp                      ON grp.id = pa.field_partner_target_id
-LEFT JOIN node__field_est_revenue rev                ON rev.entity_id = n.nid AND rev.deleted = 0
-LEFT JOIN node__field_api_volume_in_mil vol          ON vol.entity_id = n.nid AND vol.deleted = 0
-LEFT JOIN node__field_average_api_latency_in_mil lat ON lat.entity_id = n.nid AND lat.deleted = 0
-LEFT JOIN node__field_success_api_volume_in_mil fb   ON fb.entity_id = n.nid AND fb.deleted = 0
-LEFT JOIN node__field_404_api_volume_in_mil hb       ON hb.entity_id = n.nid AND hb.deleted = 0
-LEFT JOIN node__field_error_api_volume_in_mil nb     ON nb.entity_id = n.nid AND nb.deleted = 0
-WHERE n.type = 'analytics'
-  AND n.status = 1
-  AND d.field_date_value >= DATE_FORMAT(p.start_utc, '%Y-%m-%dT%H:%i:%s')
-  AND d.field_date_value <  DATE_FORMAT(p.end_utc,   '%Y-%m-%dT%H:%i:%s')
-  AND grp.label IS NOT NULL AND TRIM(grp.label) <> ''   -- no-partner records, excluded like the dashboard
-  AND LOWER(grp.label) NOT LIKE 'shush%'                -- test partners, excluded like the dashboard
-  -- AND grp.label = '<Client name>'     -- uncomment to match the dashboard's Client filter
-  -- AND cust.name = '<Customer name>'   -- uncomment to match the dashboard's Customer filter
-;
-```
-
-To check `/mine` for a client user, uncomment the `grp.label` line with that
-user's Partner group name and compare with the dashboard while logged in as
-that user.
+The read-only verification query (Setup Guide step 8) is in the module README:
+`web/modules/custom/moriarty_analytics/README.md`, section "Verifying a
+deployment". Run it after each new deployment.
